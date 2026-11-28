@@ -1,0 +1,251 @@
+using XenonLauncher.Core.Steam;
+using XenonLauncher.Core.Manual;
+using XenonLauncher.Core;
+
+namespace XenonLauncher.Core.Settings;
+
+/// <summary>User preferences, persisted as JSON in %APPDATA%\LiteLauncher\settings.json.</summary>
+public sealed class AppSettings
+{
+    // XenonLauncher interface options
+    public bool ShowClock { get; set; } = true;
+    /// <summary>Shows the games of the accounts that are not installed (Steam, Epic, GOG) in their library tabs.</summary>
+    public bool ShowNotInstalled { get; set; } = true;
+    public bool ShowHints { get; set; } = true;
+
+    // Theme
+    public string Accent { get; set; } = "#4C9AFF";
+    public string Background { get; set; } = "#0F1115";
+    public bool ShowBackdrop { get; set; } = true;
+
+    /// <summary>No longer used (the banner style always shows the whole image); kept so old settings files still load.</summary>
+    public bool FitBackdrop { get; set; } = true;
+
+    /// <summary>When off, the background colour is ignored and the launcher is pure OLED black.</summary>
+    public bool UseBackgroundColor { get; set; } = true;
+
+    /// <summary>Full-screen style: the whole picture centred over a blurred copy that fills the screen. When off, the banner style (picture along the top, fading down) is used.</summary>
+    public bool FullBackdrop { get; set; } = true;
+
+    /// <summary>Fixed wallpaper instead of the game art: "" (none), "preset:id" (ready-made) or "file:path" (the user's own picture, copied into the app data folder).</summary>
+    public string Wallpaper { get; set; } = "";
+
+    /// <summary>How dark the game-art background is, 0 (none) to 0.9.</summary>
+    public double BackdropDim { get; set; } = 0.35;
+
+    /// <summary>Layout of the Home screen: "Xbox" (Clássico: row of tiles), "Panel" (Painel: featured game, grid and info tiles), "Room" (Sala: big clock and a row of icons), "Cinema" (big title, strip of games) or "Carousel" (Carrossel: big poster in the middle).</summary>
+    public string HomeStyle { get; set; } = "Xbox";
+
+    /// <summary>Highlight colour of the interface: "Blue" (default), "Green", "Purple", "Orange", "Pink" or "Red".</summary>
+    public string AccentName { get; set; } = "Blue";
+
+    /// <summary>Size of the game cards in the Library: "Small", "Medium" (default) or "Large".</summary>
+    public string CardSize { get; set; } = "Medium";
+
+    /// <summary>"Auto" (lighter effects on big screens such as 4K), "Quality" (every effect) or "Performance" (always light).</summary>
+    public string PerformanceMode { get; set; } = "Auto";
+
+    /// <summary>Shape of the game cards: "Poster" (tall cover) or "Square" (PlayStation/Xbox style, the cover fitted inside).</summary>
+    public string CardShape { get; set; } = "Poster";
+
+    /// <summary>Bigger clock in the top bar and on the "Sala" home.</summary>
+    public bool BigClock { get; set; }
+
+    /// <summary>Which Steam account the launcher uses when it opens: "Ask" (always ask, default), "Last" (the one used last time) or "Fixed" (<see cref="FixedAccountId"/>).</summary>
+    public string AccountMode { get; set; } = "Ask";
+
+    /// <summary>When the account changes in the launcher, also restart the Steam client on that account (uses the login Steam already saved).</summary>
+    public bool SwitchSteamClient { get; set; } = true;
+
+    /// <summary>SteamID64 chosen for the "Fixed" mode.</summary>
+    public string? FixedAccountId { get; set; }
+
+    /// <summary>SteamID64 used the last time.</summary>
+    public string? LastAccountId { get; set; }
+
+    // Sound (system volume itself is not stored; Windows owns it)
+    public bool UiSounds { get; set; } = true;
+
+    /// <summary>False (default): the mouse cursor is hidden and the launcher ignores the mouse; only controller and keyboard work.</summary>
+    public bool MouseEnabled { get; set; }
+
+    /// <summary>"Preto OLED": every dark tone of the interface becomes neutral black/grey instead of navy blue.</summary>
+    public bool OledBlack { get; set; }
+    public double UiVolume { get; set; } = 0.5;
+
+    // General
+    public bool StartFullscreen { get; set; }
+
+    /// <summary>Show the clock as 12-hour (AM/PM) instead of 24-hour.</summary>
+    public bool Clock12Hour { get; set; }
+
+    /// <summary>Interface language code ("en", "pt-BR", "es"); null means follow the Windows language.</summary>
+    public string? Language { get; set; }
+
+    /// <summary>Look for a newer GitHub release at startup (at most once a day).</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>Download a newer release by itself and offer to install it (the installer is checked against the size and SHA-256 GitHub lists).</summary>
+    public bool AutoUpdate { get; set; } = true;
+
+    public DateTimeOffset? LastUpdateCheck { get; set; }
+
+    /// <summary>How the library is ordered: "Recent", "Name" or "Size".</summary>
+    public string LibrarySort { get; set; } = "Recent";
+
+    // Steam account (public info only: never a password or token)
+    public string? SteamId { get; set; }
+    public string? PersonaName { get; set; }
+    public string? AvatarUrl { get; set; }
+
+    // Local profile overrides (only used inside the launcher; Steam itself is never changed)
+    public const int MaxNameLength = 24;
+
+    /// <summary>Name shown instead of the Steam name. Null or empty means "use the Steam name".</summary>
+    public string? CustomName { get; set; }
+
+    /// <summary>Path of the picture the user chose (a copy kept in the app data folder).</summary>
+    public string? CustomAvatarPath { get; set; }
+
+    /// <summary>Which of the launcher's own pictures was chosen ("avatar-03"), so the profile screen can mark it. Null for a Steam or own photo.</summary>
+    public string? AvatarPreset { get; set; }
+
+    // Optional keys the user creates on the services' own sites (stored only on this PC)
+    /// <summary>Steam Web API key: needed for the online friends list.</summary>
+    public string? SteamWebApiKey { get; set; }
+
+    /// <summary>SteamGridDB API key: needed to download covers, backgrounds and logos.</summary>
+    public string? SteamGridDbApiKey { get; set; }
+
+    /// <summary>Last played and minutes LiteLauncher recorded itself (Epic has no local play history), keyed by "Source:Id".</summary>
+    public Dictionary<string, PlayRecord> PlayRecords { get; set; } = new();
+
+    /// <summary>Games the user starred, as "Source:Id".</summary>
+    public List<string> Favorites { get; set; } = new();
+
+    /// <summary>Games the user hid from the lists: "Source:Id" -> the name to show in the list of hidden games.</summary>
+    public Dictionary<string, string> HiddenGames { get; set; } = new();
+
+    /// <summary>Per-game name/cover/background chosen by the user, keyed by "Source:Id".</summary>
+    public Dictionary<string, GameOverride> GameOverrides { get; set; } = new();
+
+    /// <summary>Finished play sessions (newest last), for the play time screen. Capped, see <see cref="PlayHistory.MaxSessions"/>.</summary>
+    public List<PlaySession> PlaySessions { get; set; } = new();
+
+    /// <summary>The version whose release notes were last shown ("1.2.3"), so they appear once after an update.</summary>
+    public string? LastSeenVersion { get; set; }
+
+    /// <summary>Programs the user added to the Apps tab by hand.</summary>
+    public List<XenonLauncher.Core.Apps.ManualApp> ManualApps { get; set; } = new();
+
+    /// <summary>Built-in apps (by display name) the user hid from the Apps tab.</summary>
+    public List<string> HiddenApps { get; set; } = new();
+
+    /// <summary>The order of the Apps tab: "b:Name" for built-in apps, "m:path-or-url" for added ones.</summary>
+    public List<string> AppsOrder { get; set; } = new();
+
+    /// <summary>The newest release the user was already told about, so the notice appears once.</summary>
+    public string? NotifiedUpdate { get; set; }
+
+    /// <summary>Games the user added by hand (an .exe outside Steam and Epic).</summary>
+    public List<ManualGame> ManualGames { get; set; } = new();
+
+    /// <summary>The Epic sign-in (access and refresh tokens as JSON), stored encrypted like the API keys. Never the password.</summary>
+    public string? EpicTokens { get; set; }
+
+    /// <summary>The Epic account's display name, to show who is connected.</summary>
+    public string? EpicAccountName { get; set; }
+
+    /// <summary>The games of the Epic library, read from the account on the last sync (kept so the list shows at once and offline).</summary>
+    public List<XenonLauncher.Core.Epic.EpicLibraryGame> EpicLibrary { get; set; } = new();
+
+    public DateTimeOffset? EpicSyncedAt { get; set; }
+
+    /// <summary>Epic library items that the catalog said are not games (add-ons, tools): not asked about again.</summary>
+    public List<string> EpicSkipped { get; set; } = new();
+
+    /// <summary>The GOG sign-in (access and refresh tokens as JSON), stored encrypted. Never the password.</summary>
+    public string? GogTokens { get; set; }
+
+    public string? GogAccountName { get; set; }
+
+    /// <summary>The games of the GOG library, read on the last sync (kept so the list shows at once and offline).</summary>
+    public List<XenonLauncher.Core.Gog.GogLibraryGame> GogLibrary { get; set; } = new();
+
+    public DateTimeOffset? GogSyncedAt { get; set; }
+
+    /// <summary>GOG games the launcher downloaded itself (they have no GOG Galaxy registry entry).</summary>
+    public List<XenonLauncher.Core.Gog.GogOwnInstall> GogInstalls { get; set; } = new();
+
+    /// <summary>Wireless headsets the user saved in the sound panel (Windows must already have them paired).</summary>
+    public List<SavedBluetoothDevice> BluetoothDevices { get; set; } = new();
+
+    /// <summary>Connects the saved headsets by itself when they are on and in range.</summary>
+    public bool BluetoothAutoConnect { get; set; } = true;
+
+    /// <summary>Clamps values that may have been hand-edited into something unusable.</summary>
+    public void Normalize()
+    {
+        BackdropDim = Math.Clamp(double.IsNaN(BackdropDim) ? 0.35 : BackdropDim, 0, 0.9);
+        UiVolume = Math.Clamp(double.IsNaN(UiVolume) ? 0.5 : UiVolume, 0, 1);
+        if (string.IsNullOrWhiteSpace(Accent)) Accent = "#4C9AFF";
+        if (string.IsNullOrWhiteSpace(Background)) Background = "#0F1115";
+
+        CustomName = string.IsNullOrWhiteSpace(CustomName) ? null : CustomName.Trim();
+        if (CustomName is { Length: > MaxNameLength }) CustomName = CustomName[..MaxNameLength];
+        if (string.IsNullOrWhiteSpace(CustomAvatarPath)) CustomAvatarPath = null;
+        if (CustomAvatarPath is null || AvatarPreset is not { Length: <= 20 } || !System.Text.RegularExpressions.Regex.IsMatch(AvatarPreset, "^avatar-[0-9]{2}$")) AvatarPreset = null;
+
+        PlaySessions = PlayHistory.Clean(PlaySessions);
+        Wallpaper = (Wallpaper ?? "").Trim();
+        if (Wallpaper.Length > 0 && !Wallpaper.StartsWith("preset:", StringComparison.Ordinal) && !Wallpaper.StartsWith("file:", StringComparison.Ordinal)) Wallpaper = "";
+        if (HomeStyle is not ("Xbox" or "Panel" or "Room" or "Cinema" or "Carousel")) HomeStyle = "Xbox"; // older values ("Simple", "Cinema") never had a screen: back to the classic one
+        if (AccentName is not ("Blue" or "Green" or "Purple" or "Orange" or "Pink" or "Red")) AccentName = "Blue";
+        if (AccountMode is not ("Ask" or "Last" or "Fixed")) AccountMode = "Ask";
+        if (!SteamLoginUsers.IsSteamId64(FixedAccountId)) FixedAccountId = null;
+        if (!SteamLoginUsers.IsSteamId64(LastAccountId)) LastAccountId = null;
+        if (CardSize is not ("Small" or "Medium" or "Large")) CardSize = "Medium";
+        if (CardShape is not ("Poster" or "Square")) CardShape = "Poster";
+        if (PerformanceMode is not ("Auto" or "Quality" or "Performance")) PerformanceMode = "Auto";
+        SteamWebApiKey = string.IsNullOrWhiteSpace(SteamWebApiKey) ? null : SteamWebApiKey.Trim();
+        SteamGridDbApiKey = string.IsNullOrWhiteSpace(SteamGridDbApiKey) ? null : SteamGridDbApiKey.Trim();
+        if (LibrarySort is not ("Recent" or "Name" or "Size")) LibrarySort = "Recent";
+        GameOverrides ??= new();
+        PlayRecords ??= new();
+        HiddenGames = (HiddenGames ?? new()).Where(p => !string.IsNullOrWhiteSpace(p.Key)).ToDictionary(p => p.Key, p => p.Value ?? p.Key, StringComparer.Ordinal);
+        Language = Language is "en" or "pt-BR" or "es" ? Language : null;
+        BluetoothDevices = SavedBluetoothDevice.Clean(BluetoothDevices);
+        EpicTokens = string.IsNullOrWhiteSpace(EpicTokens) ? null : EpicTokens;
+        EpicSkipped = (EpicSkipped ?? new()).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        EpicLibrary = (EpicLibrary ?? new())
+            .Where(g => g is not null && !string.IsNullOrWhiteSpace(g.AppName) && !string.IsNullOrWhiteSpace(g.Title)
+                        && !string.IsNullOrWhiteSpace(g.CatalogNamespace) && !string.IsNullOrWhiteSpace(g.CatalogItemId))
+            .GroupBy(g => g.AppName, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+        GogTokens = string.IsNullOrWhiteSpace(GogTokens) ? null : GogTokens;
+        GogLibrary = (GogLibrary ?? new())
+            .Where(g => g is not null && !string.IsNullOrWhiteSpace(g.Id) && !string.IsNullOrWhiteSpace(g.Title))
+            .GroupBy(g => g.Id, StringComparer.Ordinal).Select(g => g.First()).ToList();
+        GogInstalls = (GogInstalls ?? new())
+            .Where(g => g is not null && !string.IsNullOrWhiteSpace(g.Id) && !string.IsNullOrWhiteSpace(g.Folder) && !string.IsNullOrWhiteSpace(g.Exe))
+            .GroupBy(g => g.Id, StringComparer.Ordinal).Select(g => g.First()).ToList();
+        ManualGames = (ManualGames ?? new())
+            .Where(g => g is not null && !string.IsNullOrWhiteSpace(g.Id) && !string.IsNullOrWhiteSpace(g.ExePath))
+            .GroupBy(g => g.Id, StringComparer.Ordinal).Select(g => g.First()).ToList();
+        ManualApps = (ManualApps ?? new())
+            .Where(a => a is not null && (!string.IsNullOrWhiteSpace(a.Path) || !string.IsNullOrWhiteSpace(a.Url)))
+            .GroupBy(a => a.Key, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+        foreach (var a in ManualApps)
+        {
+            a.Path ??= "";
+            a.Url ??= "";
+            a.Name = string.IsNullOrWhiteSpace(a.Name)
+                ? (a.IsWeb ? XenonLauncher.Core.Apps.AppList.SuggestWebName(a.Url) : System.IO.Path.GetFileNameWithoutExtension(a.Path))
+                : a.Name.Trim();
+        }
+        HiddenApps = (HiddenApps ?? new()).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        AppsOrder = (AppsOrder ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct(StringComparer.Ordinal).ToList();
+        Favorites = (Favorites ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct(StringComparer.Ordinal).ToList();
+        foreach (var key in GameOverrides.Where(p => p.Value is null || p.Value.IsEmpty).Select(p => p.Key).ToList())
+            GameOverrides.Remove(key);
+    }
+}

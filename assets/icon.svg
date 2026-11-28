@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1A2622"/>
+      <stop offset="1" stop-color="#0A100E"/>
+    </linearGradient>
+    <linearGradient id="a" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7BFFA6"/>
+      <stop offset="1" stop-color="#12A84B"/>
+    </linearGradient>
+    <linearGradient id="b" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D2FFE0"/>
+      <stop offset="1" stop-color="#3FD16B"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#3FD16B" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#3FD16B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="240" fill="url(#glow)"/>
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#sheen)"/>
+  <rect x="9.5" y="9.5" width="493" height="493" rx="110.5" fill="none" stroke="#3FD16B" stroke-opacity="0.35" stroke-width="3"/>
+  <!-- X: the back stroke (light) is cut where the front stroke (green) crosses it -->
+  <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+    <rect width="512" height="512" fill="#fff"/>
+    <line x1="158" y1="148" x2="354" y2="364" stroke="#000" stroke-width="112" stroke-linecap="round"/>
+  </mask>
+  <line x1="352" y1="148" x2="160" y2="364" stroke="url(#b)" stroke-width="74" stroke-linecap="round" mask="url(#cut)"/>
+  <line x1="158" y1="148" x2="354" y2="364" stroke="url(#a)" stroke-width="74" stroke-linecap="round"/>
+</svg>
