@@ -13,18 +13,28 @@ public partial class MainWindow
         HintBar.Visibility = App.Settings.ShowHints ? Visibility.Visible : Visibility.Collapsed;
         HintBar.Children.Clear();
         if (!App.Settings.ShowHints) return;
+        if (OskOpen)
+        {
+            AddHint("A", "Digitar");
+            AddHint("B", "Fechar");
+            AddHint("X", "Apagar");
+            AddHint("Y", "Espaço");
+            AddHint("RT", "Maiúscula");
+            return;
+        }
         if (_detail is not null)
         {
             AddHint("A", "Jogar");
             AddHint("B", "Voltar");
-            AddHint("Y", "Favoritar");
+            AddHint("X", "Favoritar");
             AddHint("Select", "Energia");
             return;
         }
         AddHint("A", "Detalhes");
         AddHint("Start", "Jogar");
         AddHint("B", "Voltar");
-        AddHint("Y", "Favoritar");
+        AddHint("X", "Favoritar");
+        AddHint("Y", "Pesquisar");
         AddHint("LB", "", "RB", "Trocar de aba");
         AddHint("Select", "Energia");
     }

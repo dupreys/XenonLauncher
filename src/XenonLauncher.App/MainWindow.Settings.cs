@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -33,8 +34,31 @@ public partial class MainWindow
         Clock.Text = DateTime.Now.ToString(Cfg.Clock12Hour ? "h:mm tt" : "HH:mm", System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    // The screens were drawn for 1920x1080 (in Windows' own units). Smaller or larger screens (a 1366x768 laptop, a 4K TV at 100%)
+    // scale the whole interface by the same factor, so it looks the same everywhere and never overflows.
+    private const double DesignWidth = 1920, DesignHeight = 1080;
+
+    private void ApplyScale()
+    {
+        if (ActualWidth < 100 || ActualHeight < 100) return;
+        var scale = Math.Min(ActualWidth / DesignWidth, ActualHeight / DesignHeight);
+        scale = Math.Clamp(scale, 0.5, 2.5);
+        if (Math.Abs(scale - 1) < 0.02) scale = 1; // exactly the design size: no transform, sharpest text
+        Root.LayoutTransform = scale == 1 ? Transform.Identity : new ScaleTransform(scale, scale);
+    }
+
+    /// <summary>Mouse locked: no cursor over the launcher and no reaction to clicks or hovering.</summary>
+    private void ApplyMouseMode()
+    {
+        var locked = Cfg.MouseLocked;
+        Cursor = locked ? Cursors.None : null;
+        ForceCursor = locked; // also overrides the "hand" cursor the buttons ask for
+        Root.IsHitTestVisible = !locked;
+    }
+
     private void ApplyLook()
     {
+        ApplyMouseMode();
         Background = Cfg.OledBlack ? Brushes.Black : (Brush)FindResource("PageBackground");
         Clock.Visibility = ClockDivider.Visibility = Cfg.ShowClock ? Visibility.Visible : Visibility.Collapsed;
         UpdateClock();
@@ -218,7 +242,17 @@ public partial class MainWindow
         Toggle("Mostrar o relógio", "Horário no canto superior direito.", () => Cfg.ShowClock, v => Cfg.ShowClock = v, ApplyLook);
         Toggle("Mostrar jogos não instalados", "Nas abas Steam, Epic e GOG da Biblioteca, mostra também os jogos da conta que ainda não estão neste computador.", () => Cfg.ShowNotInstalled, v => Cfg.ShowNotInstalled = v, () => _ = RefreshNotInstalledAsync());
         Toggle("Mostrar as dicas dos botões", "Os botões do controle no canto inferior direito.", () => Cfg.ShowHints, v => Cfg.ShowHints = v, ShowHints);
+        Toggle("Travar o mouse", "Ligado: o cursor some e o launcher responde só ao controle e ao teclado.", () => Cfg.MouseLocked, v => Cfg.MouseLocked = v, ApplyMouseMode);
         Toggle("Preto puro (OLED)", "Troca o fundo esverdeado por preto, que apaga os pixels em telas OLED.", () => Cfg.OledBlack, v => Cfg.OledBlack = v, ApplyLook);
+        if (Cfg.HiddenGames.Count > 0)
+            AddRow("Mostrar jogos ocultos", "Traz de volta para a biblioteca os jogos que você ocultou nas opções do jogo.", Text($"{Cfg.HiddenGames.Count} oculto(s)"), () =>
+            {
+                Cfg.HiddenGames.Clear();
+                SaveSort();
+                Say("Jogos ocultos de volta à biblioteca.");
+                _ = RefreshAsync();
+                Rebuild(_rowIndex);
+            });
         AddRow("Ordem da biblioteca", "Como os jogos aparecem ao abrir a Biblioteca.", Text(SortNames[(int)_sort]), () =>
         {
             _sort = (SortMode)(((int)_sort + 1) % SortNames.Length);

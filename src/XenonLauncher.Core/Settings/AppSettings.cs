@@ -69,6 +69,9 @@ public sealed class AppSettings
     /// <summary>False (default): the mouse cursor is hidden and the launcher ignores the mouse; only controller and keyboard work.</summary>
     public bool MouseEnabled { get; set; }
 
+    /// <summary>XenonLauncher: true hides the mouse cursor and ignores the mouse (controller and keyboard only). Default: the mouse works.</summary>
+    public bool MouseLocked { get; set; }
+
     /// <summary>"Preto OLED": every dark tone of the interface becomes neutral black/grey instead of navy blue.</summary>
     public bool OledBlack { get; set; }
     public double UiVolume { get; set; } = 0.5;

@@ -73,3 +73,39 @@
 - Configurações (Sistema, Interface, Integrações): chave da API da Steam, SteamGridDB e login da Epic e da GOG.
 - Modo Xbox (Experiência de Tela Cheia do Windows 11) incluído no instalador.
 - Código aberto sob a licença MIT.
+
+## v1.1.0
+- Downloads: botão no topo, ao lado da foto de perfil, mostra o andamento (percentual, ou a quantidade se houver mais de um). O aviso de porcentagem que aparecia no rodapé foi removido.
+- Perfil > Downloads: lista com barra de progresso, tamanho e estado de cada download. GOG (feito pelo launcher): Pausar, Retomar e Cancelar. Steam e Epic: o launcher acompanha e tem atalho para abrir a loja, onde se pausa ou cancela (as lojas não permitem controlar isso por fora).
+
+- Capas e planos de fundo da GOG (e de qualquer jogo sem imagem) agora são baixados automaticamente também para os jogos não instalados, como já acontecia com Steam e Epic: capa da Steam achada pelo nome, SteamGridDB (se houver chave) e captura de tela da Steam como fundo.
+- Ao terminar de instalar (Steam, Epic ou GOG), a página do jogo aberta troca na hora de "Instalar" para "Jogar".
+- Novo botão **Desinstalar** na página do jogo (Steam, Epic e GOG), com confirmação ao apertar duas vezes. Steam: abre a janela de desinstalação dela. GOG: jogos instalados pelo launcher têm a pasta apagada; os demais abrem o desinstalador do jogo. Epic: abre o Epic Games Launcher na biblioteca (não há link direto). Depois de desinstalar, o jogo volta para a aba da loja e a página vira "Instalar".
+- Corrigido: o download da GOG saía da lista só depois de baixar capas; agora sai assim que os arquivos terminam. A lista da biblioteca não espera mais o download de imagens, então "Instalar" vira "Jogar" na hora.
+- Corrigido: ao abrir um painel do topo (sino, perfil, downloads), a barra de cima agora escurece junto com o resto da tela.
+- Capas e fundos da GOG: agora vêm primeiro da Steam (pelo nome) e do SteamGridDB, como na Steam e na Epic; a imagem da própria GOG (cortada) só é usada quando não há outra. Vale para jogos instalados e não instalados.
+- Capas e wallpapers agora baixam por loja, em ordem: Steam, depois Epic, depois GOG (e por último os jogos adicionados), em vez de tudo de uma vez.
+- Notificação no sino: card "Baixando capas e wallpapers" com barra de progresso, andamento por loja e ponto no sino enquanto baixa.
+- Nova aba **Aplicativos** na biblioteca: Steam, Epic e GOG Galaxy (quando instalados) e os mesmos aplicativos do DeckLauncher (Discord, Explorador de Arquivos, Edge, Microsoft Store, Configurações, AMD Adrenalin, NVIDIA App; só aparecem os que existem no PC). Também mostra programas/sites já salvos em `ManualApps`.
+- Nova aba **Adicionados**: botão "Adicionar jogo" para escolher o .exe de um jogo fora das lojas; na página do jogo, "Remover da lista" (não apaga os arquivos). As capas vêm do mesmo fluxo automático.
+- Ícones de Epic/GOG na aba Aplicativos agora usam o ícone de 256 px de dentro do .exe (antes saíam em baixa qualidade).
+- **Opções do jogo** (engrenagem ao lado de Jogar): editar o nome, alterar a capa e o wallpaper pelo SteamGridDB, ver as conquistas (Steam e Epic), restaurar a arte original e ocultar o jogo. Jogos ocultos voltam em Configurações > Interface > "Mostrar jogos ocultos".
+- Nova página **Loja** no menu do topo (dados públicos da Steam): Navegar (destaques e sugestões), Ofertas e Lista de desejos. Os cartões abrem a página do jogo no cliente Steam; a compra nunca acontece no launcher.
+- Nova página **Amigos** no menu do topo: amigos jogando agora, amigos online (abre a conversa na Steam) e atividade das últimas 2 semanas. Precisa da chave da API Web da Steam.
+- **Pesquisa de jogos**: ícone de lupa no menu do topo (entre Biblioteca e Loja) e botão **Y** do controle; procura em todas as lojas, instalados ou não, ignorando maiúsculas e acentos.
+- **Teclado na tela** próprio (A digita, X apaga, Y espaço, RT maiúscula, B fecha), também usado ao editar o nome do jogo.
+- Botões do controle: **X** agora favorita e **Y** abre a pesquisa (atualizar a biblioteca ficou no F5).
+- Pesquisa: de qualquer aba, apertar para baixo vai para a barra de pesquisa (e de novo para baixo vai ao primeiro jogo; para cima volta).
+- Tela inicial (e Amigos): LB/RB agora trocam de página na barra do topo (Início, Biblioteca, Pesquisa, Loja, Amigos).
+- Efeitos sonoros (Sfx.cs, Assets/Sounds/*.wav, gerados para o Xenon): mover, confirmar, voltar, trocar de aba e abrir painel/detalhes.
+- Botão verde da página do jogo acompanha o jogo: **Jogar** → **Iniciando…** (ao apertar) → **Parar** (quando o jogo abre, detectado pelos processos da pasta do jogo). Parar fecha o jogo (pede para fechar e, se não fechar em 3 s, força). Se o launcher não souber a pasta do jogo, o botão fica em Jogar.
+- README atualizado com tudo da 1.1.0.
+- Ao jogar, abre a caixa **"Abrindo em 5 segundos"** (capa, nome, barra que diminui e botão **Cancelar inicialização**; B também cancela). Ao zerar, o jogo abre.
+- Corrigido: o controle travava ao trocar de aba com LB/RB (o item com foco sumia na troca e nada mais respondia). Agora o foco volta sozinho; a navegação também se recupera quando o item focado some, e sair da pesquisa por LB/RB atualiza os ícones do topo.
+- Nova opção **Travar o mouse** (Configurações > Interface): esconde o cursor e ignora o mouse, só controle e teclado.
+- Quando um jogo aberto pelo launcher é fechado, o launcher volta para a frente.
+- Animações leves (Motion.cs): as páginas do menu do topo e as abas da biblioteca entram com um fade curto e um pequeno deslize; a página do jogo abre com fade e um zoom bem pequeno (cerca de 0,2 s, só opacidade e movimento).
+- Efeitos sonoros refeitos, mais suaves: tons quase puros, começo arredondado (sem estalo), volume mais baixo.
+- Adaptação a qualquer tela: a interface (desenhada para 1920x1080) é escalada por igual conforme o tamanho da janela, de notebook 1366x768 a TV 4K (com ou sem escala do Windows). Telas ultrawide e 4:3 também preenchem sem cortar.
+- Revisão geral do código antes de publicar: manipuladores de eventos, nomes do XAML, recursos e usings conferidos.
+

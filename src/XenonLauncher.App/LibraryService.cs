@@ -235,27 +235,6 @@ internal sealed class LibraryService
         catch (GogSignInException) { App.Settings.GogTokens = null; GogProblem = "signin"; SaveSettings(); return null; }
     }
 
-    /// <summary>Downloads the covers of the games that are not installed (Steam's by id, Epic's and GOG's from their own addresses). True when something new was saved.</summary>
-    public async Task<bool> DownloadNotInstalledCoversAsync(IReadOnlyList<Game> games)
-    {
-        var todo = games.Where(g => g.CoverPath is null && CoverDownloader.Urls(g, StoreArtKind.Cover).Count > 0 && !_tried.Contains(GameSorter.Key(g) + "#nicover"))
-            .Take(200).ToList();
-        var fetched = false;
-        using var gate = new SemaphoreSlim(4);
-        await Task.WhenAll(todo.Select(async game =>
-        {
-            if (!_tried.Add(GameSorter.Key(game) + "#nicover")) return;
-            await gate.WaitAsync();
-            try
-            {
-                if (await CoverDownloader.DownloadAsync(Http, ArtCacheDir, game, StoreArtKind.Cover) is not null) fetched = true;
-            }
-            catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or UnauthorizedAccessException) { }
-            finally { gate.Release(); }
-        }));
-        return fetched;
-    }
-
     public bool AnyStoreFound => _providers.Any(p => p.Name != ManualProvider.ProviderName && p.IsAvailable);
 
     private static HttpClient CreateHttp()
@@ -296,51 +275,192 @@ internal sealed class LibraryService
     /// <summary>Uses artwork downloaded earlier when the store's own cache has none.</summary>
     internal static Game WithCachedArt(Game game)
     {
-        var cover = game.CoverPath ?? SteamGridDbArt.CachedSteamCover(ArtCacheDir, game) ?? CoverDownloader.Cached(ArtCacheDir, game, StoreArtKind.Cover) ?? SteamGridDbArt.Cached(ArtCacheDir, game, StoreArtKind.Cover);
-        var hero = game.BackdropPath ?? SteamGridDbArt.CachedWideHero(ArtCacheDir, game) ?? CoverDownloader.Cached(ArtCacheDir, game, StoreArtKind.Backdrop) ?? SteamGridDbArt.Cached(ArtCacheDir, game, StoreArtKind.Backdrop);
+        string? cover, hero;
+        if (game.Source == "GOG")
+        {
+            // GOG's own pictures are small and cropped: Steam's cover and SteamGridDB's art (made for these tiles) come first; GOG's are the fallback.
+            cover = SteamGridDbArt.CachedSteamCover(ArtCacheDir, game) ?? SteamGridDbArt.Cached(ArtCacheDir, game, StoreArtKind.Cover) ?? game.CoverPath ?? CoverDownloader.Cached(ArtCacheDir, game, StoreArtKind.Cover);
+            hero = SteamGridDbArt.CachedWideHero(ArtCacheDir, game) ?? SteamGridDbArt.Cached(ArtCacheDir, game, StoreArtKind.Backdrop) ?? game.BackdropPath;
+        }
+        else
+        {
+            cover = game.CoverPath ?? SteamGridDbArt.CachedSteamCover(ArtCacheDir, game) ?? CoverDownloader.Cached(ArtCacheDir, game, StoreArtKind.Cover) ?? SteamGridDbArt.Cached(ArtCacheDir, game, StoreArtKind.Cover);
+            hero = game.BackdropPath ?? SteamGridDbArt.CachedWideHero(ArtCacheDir, game) ?? CoverDownloader.Cached(ArtCacheDir, game, StoreArtKind.Backdrop) ?? SteamGridDbArt.Cached(ArtCacheDir, game, StoreArtKind.Backdrop);
+        }
+        // A picture the user chose for this game always wins.
+        if (App.Settings.GameOverrides.TryGetValue(GameSorter.Key(game), out var own))
+        {
+            if (own.CoverPath is { } oc && File.Exists(oc)) cover = game.CoverPath;
+            if (own.BackdropPath is { } ob && File.Exists(ob)) hero = game.BackdropPath;
+        }
         return cover == game.CoverPath && hero == game.BackdropPath ? game : game with { CoverPath = cover, BackdropPath = hero };
     }
 
+    // ---- Pictures (covers and wallpapers) ----------------------------------------------------------------------------
+
+    /// <summary>What the art download is doing now, for the bell panel.</summary>
+    public sealed class ArtProgress
+    {
+        private readonly object _lock = new();
+        private readonly Dictionary<string, (int Done, int Total)> _stores = new();
+        public bool Active { get; private set; }
+        public int Total { get; private set; }
+        public int Done { get; private set; }
+        public string? Current { get; private set; }
+
+        public void Start(IEnumerable<string> stores)
+        {
+            lock (_lock)
+            {
+                _stores.Clear();
+                foreach (var g in stores.GroupBy(s => s)) _stores[g.Key] = (0, g.Count());
+                Total = _stores.Values.Sum(v => v.Total);
+                Done = 0;
+                Active = Total > 0;
+            }
+        }
+
+        public void Enter(string store) { lock (_lock) Current = store; }
+
+        public void Step(string store)
+        {
+            lock (_lock)
+            {
+                Done++;
+                if (_stores.TryGetValue(store, out var v)) _stores[store] = (v.Done + 1, v.Total);
+            }
+        }
+
+        public void Finish() { lock (_lock) { Active = false; Current = null; } }
+
+        /// <summary>"Steam 120/120 · Epic 30/60 · GOG 0/30", in the order the stores are done.</summary>
+        public string Breakdown()
+        {
+            lock (_lock)
+                return string.Join("  ·  ", ArtOrder.Where(_stores.ContainsKey).Select(s => $"{StoreName(s)} {_stores[s].Done}/{_stores[s].Total}"));
+        }
+
+        private static string StoreName(string s) => s == "Manual" ? "Adicionados" : s;
+    }
+
+    /// <summary>Stores in the order their pictures are downloaded.</summary>
+    private static readonly string[] ArtOrder = { "Steam", "Epic", "GOG", "Manual" };
+
+    public ArtProgress Art { get; } = new();
+    private readonly HashSet<string> _artDone = new();
+    private readonly object _triedLock = new();
+
+    private bool TryOnce(string key)
+    {
+        lock (_triedLock) return _tried.Add(key);
+    }
+
+    private bool NeedsArt(Game game)
+    {
+        if (game.Source == "Steam") return game.CoverPath is null && CoverDownloader.Urls(game, StoreArtKind.Cover).Count > 0;
+        if (!SteamGridDbArt.Applies(game)) return false;
+        return NoCover(game) || NoHero(game);
+    }
+
+    private static bool NoCover(Game game) => game.Source == "GOG"
+        ? SteamGridDbArt.CachedSteamCover(ArtCacheDir, game) is null && SteamGridDbArt.Cached(ArtCacheDir, game, StoreArtKind.Cover) is null
+        : game.CoverPath is null;
+
+    private static bool NoHero(Game game) => game.Source == "GOG"
+        ? SteamGridDbArt.CachedWideHero(ArtCacheDir, game) is null && SteamGridDbArt.Cached(ArtCacheDir, game, StoreArtKind.Backdrop) is null
+        : game.BackdropPath is null;
+
     /// <summary>
-    /// Fetches the covers and backgrounds still missing for Epic, GOG and added games: the game's Steam cover (found by name) and a Steam
-    /// screenshot for the background. Steam games already have theirs. Returns true when something new was saved.
+    /// Downloads the covers and wallpapers still missing, one store after the other: Steam first, then Epic, then GOG (then added games).
+    /// Installed and not installed games are done together. Returns true when something new was saved.
     /// </summary>
-    public async Task<bool> DownloadMissingArtAsync(IReadOnlyList<Game> games)
+    public async Task<bool> DownloadArtAsync(IReadOnlyList<Game> installed, IReadOnlyList<Game> notInstalled)
     {
         await _artRun.WaitAsync();
         try
         {
+            var work = installed.Concat(notInstalled)
+                .GroupBy(GameSorter.Key).Select(g => g.First())
+                .Where(g => NeedsArt(g) && !_artDone.Contains(GameSorter.Key(g)))
+                .ToList();
+            if (work.Count == 0) return false;
+
+            Art.Start(work.Select(g => g.Source));
             var fetched = false;
-            foreach (var game in games.Where(SteamGridDbArt.Applies))
+            try
             {
-                var key = GameSorter.Key(game);
-                try
+                foreach (var store in ArtOrder)
                 {
-                    // With a SteamGridDB key, its covers and backgrounds come first (they are made for this).
-                    if (App.Settings.SteamGridDbApiKey is { Length: > 0 } gridKey)
+                    var games = work.Where(g => g.Source == store).ToList();
+                    if (games.Count == 0) continue;
+                    Art.Enter(store);
+                    using var gate = new SemaphoreSlim(store == "Steam" ? 6 : 3);
+                    await Task.WhenAll(games.Select(async game =>
                     {
-                        if (game.CoverPath is null && _tried.Add(key + "#gridcover")
-                            && await SteamGridDbArt.DownloadAsync(Http, gridKey, ArtCacheDir, game, StoreArtKind.Cover) is not null) fetched = true;
-                        if (game.BackdropPath is null && _tried.Add(key + "#gridwide")
-                            && await SteamGridDbArt.DownloadAsync(Http, gridKey, ArtCacheDir, game, StoreArtKind.Backdrop) is not null) fetched = true;
-                    }
-                    if (game.CoverPath is null && SteamGridDbArt.Cached(ArtCacheDir, game, StoreArtKind.Cover) is null && _tried.Add(key + "#cover"))
-                    {
-                        var attempt = new ArtAttempt();
-                        if (await SteamGridDbArt.DownloadSteamCoverAsync(Http, ArtCacheDir, game, default, attempt) is not null) fetched = true;
-                        if (attempt.NetworkFailed) _tried.Remove(key + "#cover"); // Steam was busy or unreachable: not "not found"
-                    }
-                    if (game.BackdropPath is null && SteamGridDbArt.Cached(ArtCacheDir, game, StoreArtKind.Backdrop) is null && _tried.Add(key + "#shot")
-                        && await SteamGridDbArt.DownloadSteamShotAsync(Http, ArtCacheDir, game) is not null)
-                        fetched = true;
-                }
-                catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or UnauthorizedAccessException)
-                {
-                    // One game's pictures failing must not stop the others.
+                        await gate.WaitAsync();
+                        try
+                        {
+                            if (await ArtForGameAsync(game)) fetched = true;
+                        }
+                        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or UnauthorizedAccessException)
+                        {
+                            // One game's pictures failing must not stop the others.
+                        }
+                        finally
+                        {
+                            lock (_triedLock) _artDone.Add(GameSorter.Key(game));
+                            Art.Step(store);
+                            gate.Release();
+                        }
+                    }));
                 }
             }
+            finally { Art.Finish(); }
             return fetched;
         }
         finally { _artRun.Release(); }
+    }
+
+    private async Task<bool> ArtForGameAsync(Game game)
+    {
+        var fetched = false;
+        var key = GameSorter.Key(game);
+
+        // The store's own pictures: Steam's by id, Epic's from the addresses the library gave (GOG's own is the last resort, below).
+        if ((game.NotInstalled || game.Source == "Steam") && game.Source != "GOG")
+        {
+            if (game.CoverPath is null && CoverDownloader.Urls(game, StoreArtKind.Cover).Count > 0 && TryOnce(key + "#nicover")
+                && await CoverDownloader.DownloadAsync(Http, ArtCacheDir, game, StoreArtKind.Cover) is not null) fetched = true;
+            if (game.Source == "Epic" && game.BackdropPath is null && CoverDownloader.Urls(game, StoreArtKind.Backdrop).Count > 0 && TryOnce(key + "#niwide")
+                && await CoverDownloader.DownloadAsync(Http, ArtCacheDir, game, StoreArtKind.Backdrop) is not null) fetched = true;
+        }
+        if (!SteamGridDbArt.Applies(game)) return fetched;
+
+        // For GOG the cover the store gave does not count: SteamGridDB / Steam art is wanted anyway.
+        var noCover = NoCover(game);
+        var noHero = NoHero(game);
+
+        // With a SteamGridDB key, its covers and backgrounds come first (they are made for this).
+        if (App.Settings.SteamGridDbApiKey is { Length: > 0 } gridKey)
+        {
+            if (noCover && TryOnce(key + "#gridcover")
+                && await SteamGridDbArt.DownloadAsync(Http, gridKey, ArtCacheDir, game, StoreArtKind.Cover) is not null) fetched = true;
+            if (noHero && TryOnce(key + "#gridwide")
+                && await SteamGridDbArt.DownloadAsync(Http, gridKey, ArtCacheDir, game, StoreArtKind.Backdrop) is not null) fetched = true;
+        }
+        if (noCover && SteamGridDbArt.Cached(ArtCacheDir, game, StoreArtKind.Cover) is null && TryOnce(key + "#cover"))
+        {
+            var attempt = new ArtAttempt();
+            if (await SteamGridDbArt.DownloadSteamCoverAsync(Http, ArtCacheDir, game, default, attempt) is not null) fetched = true;
+            if (attempt.NetworkFailed) lock (_triedLock) _tried.Remove(key + "#cover"); // Steam was busy or unreachable: not "not found"
+        }
+        if (noHero && SteamGridDbArt.Cached(ArtCacheDir, game, StoreArtKind.Backdrop) is null && TryOnce(key + "#shot")
+            && await SteamGridDbArt.DownloadSteamShotAsync(Http, ArtCacheDir, game) is not null)
+            fetched = true;
+
+        // GOG: its own (cropped) picture only when SteamGridDB and Steam had nothing.
+        if (game.Source == "GOG" && game.CoverPath is null && NoCover(game) && CoverDownloader.Urls(game, StoreArtKind.Cover).Count > 0 && TryOnce(key + "#nicover")
+            && await CoverDownloader.DownloadAsync(Http, ArtCacheDir, game, StoreArtKind.Cover) is not null) fetched = true;
+        return fetched;
     }
 }

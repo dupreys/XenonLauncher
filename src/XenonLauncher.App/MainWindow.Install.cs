@@ -19,7 +19,6 @@ public partial class MainWindow
     private readonly Dictionary<string, GameCard> _niCards = new();
     private bool _niRefreshing;
     private readonly Dictionary<string, (string Name, DateTime Since)> _epicInstalling = new(StringComparer.OrdinalIgnoreCase);
-    private bool _gogBusy;
 
     // ---- List of not-installed games ----------------------------------------------------------------------------
 
@@ -30,6 +29,7 @@ public partial class MainWindow
         {
             _notInstalled = new();
             if (_page == "Library") ApplyLibraryView();
+            await DownloadArtAsync(_all.Select(c => c.Game).ToList(), new List<Game>());
             return;
         }
         _niRefreshing = true;
@@ -40,13 +40,31 @@ public partial class MainWindow
             var games = await _library.LoadNotInstalledAsync(installed);
             ApplyNotInstalled(games);
 
-            // Covers come from the web: when something new was saved, build the list again.
-            if (await _library.DownloadNotInstalledCoversAsync(games))
-                ApplyNotInstalled(await _library.LoadNotInstalledAsync(installed));
+            await DownloadArtAsync(installed, games);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or UnauthorizedAccessException) { }
         finally { _niRefreshing = false; }
     }
+
+    /// <summary>Downloads the missing covers and wallpapers (Steam, then Epic, then GOG) and shows the new ones.</summary>
+    private async Task DownloadArtAsync(List<Game> installed, List<Game> notInstalled)
+    {
+        _artTimer.Tick -= OnArtTick;
+        _artTimer.Tick += OnArtTick;
+        _artTimer.Start();
+        try
+        {
+            if (!await _library.DownloadArtAsync(installed, notInstalled)) return;
+            Reconcile(await _library.LoadAsync());
+            Rebuild();
+            if (App.Settings.ShowNotInstalled) ApplyNotInstalled(await _library.LoadNotInstalledAsync(_all.Select(c => c.Game).ToList()));
+            _notes.Add("Capas atualizadas", "Baixei capas e wallpapers novos para a sua biblioteca.", "\uE91B");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or UnauthorizedAccessException) { }
+        finally { _artTimer.Stop(); UpdateBell(); RefreshArtCard(); }
+    }
+
+    private void OnArtTick(object? sender, EventArgs e) => RefreshArtCard();
 
     private void ApplyNotInstalled(List<Game> games)
     {
@@ -62,6 +80,7 @@ public partial class MainWindow
         }
         foreach (var gone in _niCards.Keys.Where(k => !seen.Contains(k)).ToList()) _niCards.Remove(gone);
         _notInstalled = list;
+        SyncDetail();
         if (_page == "Library") ApplyLibraryView();
     }
 
@@ -104,7 +123,7 @@ public partial class MainWindow
         _notes.Add("Instalação pedida", $"Pedi à Steam para instalar {card.Name}.", "");
         UpdateBell();
         Say($"Pedi à Steam para instalar {card.Name}. Escolha o disco na janela dela.");
-        ScheduleRefresh();
+        _ = PollDownloadsAsync();
     }
 
     /// <summary>Opens the Epic Games Launcher (the Epic launcher does the download) and follows the install until the game shows up as installed.</summary>
@@ -133,6 +152,7 @@ public partial class MainWindow
         _epicInstalling[game.Id] = (card.Name, DateTime.UtcNow);
         _notes.Add("Instalação pedida", $"Pedi ao Epic Games Launcher para instalar {card.Name}.", "");
         UpdateBell();
+        UpdateDownloadsUi();
         Say($"Pedi ao Epic Games Launcher para instalar {card.Name}. Confirme a pasta lá; aviso no sino quando terminar.");
         _ = WatchEpicInstallsAsync();
     }
@@ -155,207 +175,17 @@ public partial class MainWindow
                     if (installed.Contains(id))
                     {
                         _epicInstalling.Remove(id);
+                        UpdateDownloadsUi();
                         _notes.Add("Instalação concluída", $"{info.Name} terminou de instalar (Epic).", "");
                         UpdateBell();
                         if (IsActive) Say($"{info.Name} terminou de instalar.");
                         await RefreshAsync();
                     }
-                    else if (DateTime.UtcNow - info.Since > TimeSpan.FromHours(12)) _epicInstalling.Remove(id);
+                    else if (DateTime.UtcNow - info.Since > TimeSpan.FromHours(12)) { _epicInstalling.Remove(id); UpdateDownloadsUi(); }
                 }
             }
         }
         finally { _epicWatching = false; }
     }
 
-    /// <summary>After asking Steam to install, the lists load again a little later (and when the launcher comes back to the front).</summary>
-    private async void ScheduleRefresh()
-    {
-        await Task.Delay(TimeSpan.FromSeconds(45));
-        await RefreshAsync();
-    }
-
-    // ---- GOG ---------------------------------------------------------------------------------------------------------
-
-    private static string GogGamesRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Games", "GOG");
-
-    private static string FormatBytes(long bytes) =>
-        bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : bytes >= 1L << 20 ? $"{bytes / (double)(1L << 20):0} MB" : bytes > 0 ? $"{bytes / 1024} KB" : "0 MB";
-
-    private CancellationTokenSource? _gogCancel;
-
-    /// <summary>
-    /// GOG has no install command: the files come straight from GOG's servers, chunk by chunk, into Games\GOG\&lt;game&gt;.
-    /// If that does not work for the game, the offline installer is downloaded; as a last resort GOG Galaxy or the store page opens.
-    /// </summary>
-    private async Task InstallGogGameAsync(GameCard card)
-    {
-        if (_gogBusy) { Say("Já há um download da GOG em andamento. Espere terminar."); return; }
-        var tokens = await _library.FreshGogTokensAsync();
-        if (tokens is null) { OpenGogFallback(card); return; }
-
-        _gogBusy = true;
-        _gogCancel = new CancellationTokenSource();
-        try
-        {
-            if (await TryInstallGogDirectAsync(card, tokens)) return;
-            await InstallGogOfflineAsync(card, tokens);
-        }
-        catch (GogSignInException ex) { Say(ex.Message); }
-        finally
-        {
-            _gogBusy = false;
-            _gogCancel?.Dispose();
-            _gogCancel = null;
-        }
-    }
-
-    /// <summary>True when the game was handled (installed or reported to the user); false to try the offline installer.</summary>
-    private async Task<bool> TryInstallGogDirectAsync(GameCard card, GogTokens tokens)
-    {
-        var game = card.Game;
-        var lang = CultureInfo.CurrentUICulture.Name;
-        var languages = lang.StartsWith("pt", StringComparison.OrdinalIgnoreCase) ? new[] { "pt-BR", "en-US" }
-            : lang.StartsWith("es", StringComparison.OrdinalIgnoreCase) ? new[] { "es-ES", "es-MX", "en-US" } : new[] { "en-US" };
-        var downloader = new GogDownloader(LibraryService.DownloadHttp);
-
-        GogInstallPlan plan;
-        try
-        {
-            Say($"Preparando a instalação de {card.Name}…");
-            plan = await downloader.PlanAsync(tokens, game.Id, languages);
-        }
-        catch (Exception ex) when (ex is GogUnsupportedException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
-        {
-            return false;
-        }
-
-        var folder = Path.Combine(GogGamesRoot, plan.InstallDirectory);
-        try
-        {
-            Directory.CreateDirectory(GogGamesRoot);
-            var free = new DriveInfo(Path.GetPathRoot(folder)!).AvailableFreeSpace;
-            if (free < plan.DiskSize + (500L << 20))
-            {
-                Say($"Pouco espaço em disco para instalar {card.Name} (precisa de {FormatBytes(plan.DiskSize)}).");
-                return true;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { /* cannot tell: try anyway */ }
-
-        _notes.Add("Download iniciado", $"{card.Name} ({FormatBytes(plan.DownloadSize)}) está sendo baixado para Games\\GOG.", "");
-        UpdateBell();
-        Say($"Baixando {card.Name} ({FormatBytes(plan.DownloadSize)}) para a pasta Games\\GOG.");
-        var lastPercent = 0;
-        var progress = new Progress<(long Done, long Total)>(p =>
-        {
-            if (p.Total <= 0) return;
-            var percent = (int)(p.Done * 100 / p.Total);
-            if (percent >= lastPercent + 10 && IsActive)
-            {
-                lastPercent = percent / 10 * 10;
-                Say($"{card.Name}: {lastPercent}% baixado.");
-            }
-        });
-
-        try
-        {
-            await downloader.DownloadAsync(plan, game.Id, folder, () => _library.FreshGogTokensAsync(), progress, null, _gogCancel!.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            try { Directory.Delete(folder, true); } catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
-            Say($"Download de {card.Name} cancelado.");
-            return true;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException)
-        {
-            try { Directory.Delete(folder, true); } catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
-            Say($"Não consegui instalar {card.Name} direto. Tentando o instalador offline.");
-            return false;
-        }
-
-        var record = GogOwnInstall.FromInfo(folder, game.Id, card.Name, plan.BuildVersion);
-        if (record is null)
-        {
-            Say($"{card.Name} foi baixado, mas não achei o programa do jogo em Games\\GOG.");
-            return true;
-        }
-        App.Settings.GogInstalls.RemoveAll(g => g.Id == game.Id);
-        App.Settings.GogInstalls.Add(record);
-        LibraryService.SaveSettings();
-
-        while (_refreshing) await Task.Delay(100);
-        await RefreshAsync();
-        _notes.Add("Instalação concluída", $"{card.Name} instalado (GOG).", "");
-        UpdateBell();
-        Say($"{card.Name} instalado. Ele já está na aba GOG.");
-        return true;
-    }
-
-    /// <summary>Downloads the game's offline installer (the .exe and its .bin parts) and starts it.</summary>
-    private async Task InstallGogOfflineAsync(GameCard card, GogTokens tokens)
-    {
-        try
-        {
-            var lang = CultureInfo.CurrentUICulture.Name;
-            var wanted = lang.StartsWith("pt", StringComparison.OrdinalIgnoreCase) ? new[] { "Portugu", "Brazil" } : Array.Empty<string>();
-            var files = await GogInstallers.GetInstallersAsync(LibraryService.Web, tokens, card.Game.Id, wanted);
-            if (files.Count == 0) { OpenGogFallback(card); return; }
-
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "GOG", GogInstallers.SafeFileName(card.Name));
-            Directory.CreateDirectory(folder);
-            var total = files.Sum(f => f.Size);
-            Say($"Baixando o instalador de {card.Name} ({FormatBytes(total)}). Aviso no sino quando terminar.");
-
-            string? installer = null;
-            foreach (var file in files)
-            {
-                var path = Path.Combine(folder, GogInstallers.SafeFileName(file.Name));
-                if (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) installer ??= path;
-                if (File.Exists(path) && file.Size > 0 && new FileInfo(path).Length == file.Size) continue;
-
-                tokens = await _library.FreshGogTokensAsync() ?? throw new GogSignInException("A sessão da GOG expirou. Entre de novo em Configurações.");
-                var url = await GogInstallers.ResolveAsync(LibraryService.Web, tokens, file.ManualUrl);
-                if (url is null) throw new HttpRequestException("no download address");
-
-                var part = path + ".part";
-                using (var response = await LibraryService.DownloadHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, _gogCancel!.Token))
-                {
-                    response.EnsureSuccessStatusCode();
-                    await using var source = await response.Content.ReadAsStreamAsync(_gogCancel.Token);
-                    await using var target = File.Create(part);
-                    await source.CopyToAsync(target, 256 * 1024, _gogCancel.Token);
-                }
-                File.Move(part, path, overwrite: true);
-            }
-
-            _notes.Add("Instalador baixado", $"{card.Name}: instalador baixado em Downloads\\GOG.", "");
-            UpdateBell();
-            Say($"{card.Name} baixado. Abrindo o instalador…");
-            if (installer is not null) Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true, WorkingDirectory = folder })?.Dispose();
-            else Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException)
-        {
-            Say($"Não consegui baixar o instalador de {card.Name}. Abri a alternativa.");
-            OpenGogFallback(card);
-        }
-    }
-
-    /// <summary>No installer to download: open GOG Galaxy (install from its library) or the game's page in the store.</summary>
-    private void OpenGogFallback(GameCard card)
-    {
-        try
-        {
-            if (LibraryService.GalaxyExe is { } exe)
-            {
-                Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! })?.Dispose();
-                Say($"Abri o GOG Galaxy. Procure {card.Name} na sua biblioteca e clique em Instalar.");
-                return;
-            }
-            Process.Start(new ProcessStartInfo(GogAccountClient.StorePageUrl(card.Game.Slug)) { UseShellExecute = true })?.Dispose();
-            Say($"Abri a página de {card.Name} na GOG. Instale o GOG Galaxy ou baixe o instalador de lá.");
-        }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { Say("Não consegui abrir a GOG."); }
-    }
 }

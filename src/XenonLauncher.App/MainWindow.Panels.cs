@@ -73,7 +73,21 @@ public partial class MainWindow
         if (_panel == "Notes") BuildNotes();
     }
 
-    private void UpdateBell() => BellDot.Visibility = _notes.Unread > 0 ? Visibility.Visible : Visibility.Collapsed;
+    private void UpdateBell() => BellDot.Visibility = _notes.Unread > 0 || _library.Art.Active ? Visibility.Visible : Visibility.Collapsed;
+
+    private readonly DispatcherTimer _artTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    /// <summary>The "downloading covers and wallpapers" card at the top of the bell panel.</summary>
+    private void RefreshArtCard()
+    {
+        var art = _library.Art;
+        NoteArt.Visibility = art.Active ? Visibility.Visible : Visibility.Collapsed;
+        BellDot.Visibility = _notes.Unread > 0 || art.Active ? Visibility.Visible : Visibility.Collapsed;
+        if (!art.Active) return;
+        NoteArtBar.Value = art.Total == 0 ? 0 : (double)art.Done / art.Total;
+        NoteArtText.Text = $"{art.Done} de {art.Total}" + (art.Current is null ? "" : $" · agora: {art.Current}");
+        NoteArtStores.Text = art.Breakdown();
+    }
 
     // ---- Open and close ------------------------------------------------------------------------
 
@@ -87,15 +101,18 @@ public partial class MainWindow
     {
         if (_panel == name) { ClosePanel(); return; }
         _panel = name;
-        Overlay.Visibility = Visibility.Visible;
+        Sfx.Play("open");
+        Overlay.Visibility = TopDim.Visibility = Visibility.Visible;
         NotifPanel.Visibility = name == "Notes" ? Visibility.Visible : Visibility.Collapsed;
         ProfilePanel.Visibility = name == "Profile" ? Visibility.Visible : Visibility.Collapsed;
         PowerPanel.Visibility = name == "Power" ? Visibility.Visible : Visibility.Collapsed;
+        DownloadsPanel.Visibility = name == "Downloads" ? Visibility.Visible : Visibility.Collapsed;
         _powerArmed = null;
         PowerRestartText.Text = "Reiniciar";
         PowerShutdownText.Text = "Desligar";
         UpdatePageEnabled();
         if (name == "Notes") BuildNotes();
+        else if (name == "Downloads") { _dlSignature = ""; UpdateDownloadsUi(); }
         else if (name == "Profile")
         {
             StatGames.Text = _all.Count.ToString();
@@ -106,6 +123,7 @@ public partial class MainWindow
         {
             if (name == "Profile") ProfileFirst.Focus();
             else if (name == "Power") PowerFirst.Focus();
+            else if (name == "Downloads") FocusDownloads();
             else FocusNotes();
         }), DispatcherPriority.Loaded);
     }
@@ -115,10 +133,11 @@ public partial class MainWindow
         if (_panel is null) return;
         var was = _panel;
         _panel = null;
-        Overlay.Visibility = Visibility.Collapsed;
+        Overlay.Visibility = TopDim.Visibility = Visibility.Collapsed;
         UpdatePageEnabled();
         if (!restoreFocus) return;
         if (was == "Power") { if (_detail is not null) DetailPlay.Focus(); else FocusContent(); }
+        else if (was == "Downloads" && DownloadButton.Visibility == Visibility.Visible) DownloadButton.Focus();
         else (was == "Notes" ? (UIElement)BellButton : ProfileButton).Focus();
     }
 
@@ -243,6 +262,7 @@ public partial class MainWindow
         {
             case "Library": _tab = "Installed"; ShowPage("Library"); break;
             case "Favorites": _tab = "Favorites"; ShowPage("Library"); break;
+            case "Downloads": TogglePanel("Downloads"); break;
             case "Settings": OpenSettings(); break;
             case "Refresh": _ = RefreshAsync(); Say("Atualizando a biblioteca…"); FocusContent(); break;
             case "Exit": Application.Current.Shutdown(); break;

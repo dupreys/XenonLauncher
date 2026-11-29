@@ -21,7 +21,7 @@ public partial class MainWindow
     private void UpdatePageEnabled()
     {
         var settings = SettingsPage.Visibility == Visibility.Visible;
-        HomePage.IsEnabled = LibraryPage.IsEnabled = _panel is null && _detail is null && !settings;
+        HomePage.IsEnabled = LibraryPage.IsEnabled = StorePage.IsEnabled = FriendsPage.IsEnabled = _panel is null && _detail is null && !settings;
         DetailsPage.IsEnabled = _panel is null && !settings;
         SettingsPage.IsEnabled = _panel is null;
     }
@@ -31,13 +31,14 @@ public partial class MainWindow
     /// <summary>Start (or P): opens the game that is highlighted without going through its page.</summary>
     private void PlayFocused()
     {
-        if (_panel is not null || SettingsPage.Visibility == Visibility.Visible) return;
+        if (_panel is not null || SettingsPage.Visibility == Visibility.Visible || GameOptions.Visibility == Visibility.Visible) return;
         var card = _detail ?? FocusedCard() ?? (_page == "Home" && Keyboard.FocusedElement == HeroButton ? _hero : null);
         if (card is not null) Play(card);
     }
 
     private void OpenDetails(GameCard card)
     {
+        Sfx.Play("open");
         var version = ++_detailVersion;
         if (_detail is not null) _detail.PropertyChanged -= OnDetailCardChanged;
         _detailOrigin ??= Keyboard.FocusedElement as UIElement;
@@ -49,10 +50,11 @@ public partial class MainWindow
         DTitle.Text = card.Name;
         DMeta.Text = card.SourceLabel;
         DChip.Text = "✓  " + (card.Game.NotInstalled ? "Você tem este jogo" : "Instalado no seu computador");
+        UpdateUninstallButton(card);
         DDesc.Text = "";
         DDesc.Visibility = Visibility.Collapsed;
         DetailBg.Source = card.Wide ?? card.Cover;
-        DetailPlay.Content = card.Game.NotInstalled ? "Instalar" : "Jogar";
+        UpdatePlayButton();
         UpdateDetailFav();
         BuildInfo(card, null);
         BuildGallery(card, null);
@@ -60,6 +62,7 @@ public partial class MainWindow
 
         ShowHints();
         DetailsPage.Visibility = Visibility.Visible;
+        Motion.Pop(DetailsPage);
         UpdatePageEnabled();
         Dispatcher.BeginInvoke(new Action(() => DetailPlay.Focus()), DispatcherPriority.Loaded);
         _ = LoadDetailsAsync(card, version);
@@ -189,7 +192,13 @@ public partial class MainWindow
 
     private void OnDetailPlay(object sender, RoutedEventArgs e)
     {
-        if (_detail is not null) Play(_detail);
+        if (_detail is null) return;
+        if (_runs.TryGetValue(_detail.Key, out var run))
+        {
+            if (run.Running) _ = StopGameAsync(run);   // "Parar"
+            return;                                    // "Iniciando…": wait for the game
+        }
+        Play(_detail);
     }
 
     private void OnDetailFav(object sender, RoutedEventArgs e) => ToggleFavorite();

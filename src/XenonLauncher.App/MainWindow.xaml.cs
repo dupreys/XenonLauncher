@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         // The grid scrolls itself with room around the focused tile (the default scroll puts it flush against the edge and its zoom gets cut).
         LibraryGrid.RequestBringIntoView += (_, e) => e.Handled = true;
+        AppsPanel.RequestBringIntoView += (_, e) => e.Handled = true;
         _clock.Tick += (_, _) => UpdateClock();
         _hintTimer.Tick += (_, _) => { _hintTimer.Stop(); ShowHints(); };
         _pad.ButtonPressed += OnPad;
@@ -51,12 +52,18 @@ public partial class MainWindow : Window
     {
         _sort = App.Settings.LibrarySort switch { "Name" => SortMode.Name, "Size" => SortMode.Size, _ => SortMode.Recent };
         ApplyLook();
+        SizeChanged += (_, _) => ApplyScale();
+        ApplyScale();
         ShowHints();
         _clock.Start();
         _pad.Start();
         if (XboxMode.Active) XboxMode.Log("XenonLauncher aberto pelo Modo Xbox.");
         ShowPage("Home");
         _ = InitPanelsAsync();
+        StartDownloadWatch();
+        InitRunWatch();
+        _ = PrefetchStoreAsync();
+        InitSearch();
         await RefreshAsync();
     }
 
@@ -73,12 +80,25 @@ public partial class MainWindow : Window
         ClosePanel(false);
         CloseDetails(false);
         CloseSettings(false);
+        var previousTab = _tab;
+        if (page == "Search") { if (_tab != "Search") _tabBeforeSearch = _tab; _tab = "Search"; page = "Library"; }
+        else if (_tab == "Search") _tab = _tabBeforeSearch;
+        var changed = _page != page || previousTab != _tab;
         _page = page;
         HomePage.Visibility = page == "Home" ? Visibility.Visible : Visibility.Collapsed;
         LibraryPage.Visibility = page == "Library" ? Visibility.Visible : Visibility.Collapsed;
+        StorePage.Visibility = page == "Store" ? Visibility.Visible : Visibility.Collapsed;
+        FriendsPage.Visibility = page == "Friends" ? Visibility.Visible : Visibility.Collapsed;
         NavHome.IsChecked = page == "Home";
-        NavLibrary.IsChecked = page == "Library";
+        NavLibrary.IsChecked = page == "Library" && _tab != "Search";
+        NavSearch.IsChecked = page == "Library" && _tab == "Search";
+        NavStore.IsChecked = page == "Store";
+        NavFriends.IsChecked = page == "Friends";
         if (page == "Library") ApplyLibraryView();
+        if (changed)
+            Motion.Enter(page switch { "Home" => HomePage, "Library" => LibraryPage, "Store" => StorePage, _ => FriendsPage });
+        if (page == "Store") _ = ShowStoreAsync();
+        if (page == "Friends") _ = ShowFriendsAsync();
         Dispatcher.BeginInvoke(new Action(FocusContent), DispatcherPriority.Loaded);
     }
 
@@ -92,12 +112,17 @@ public partial class MainWindow : Window
         UIElement? target = _page == "Home" ? (HeroButton.Visibility == Visibility.Visible ? HeroButton : null) : (_tab switch
         {
             "Installed" => TabInstalled,
+            "Apps" => TabApps,
+            "Manual" => TabManual,
+            "Search" => NavSearch,
             "Recent" => TabRecent,
             "Steam" => TabSteam,
             "Epic" => TabEpic,
             "GOG" => TabGog,
             _ => TabFavorites,
         });
+        if (_page == "Store") target = _storeTab switch { "Deals" => StoreTabDeals, "Wish" => StoreTabWish, _ => StoreTabBrowse };
+        else if (_page == "Friends") target = NavFriends;
         (target ?? (_page == "Home" ? NavHome : NavLibrary)).Focus();
     }
 
@@ -107,26 +132,18 @@ public partial class MainWindow : Window
     {
         if (_refreshing) return;
         _refreshing = true;
+        List<Game> games;
         try
         {
-            var games = await _library.LoadAsync();
+            games = await _library.LoadAsync();
             Reconcile(games);
             Rebuild();
             TrackLibrary();
             _ = RefreshNotInstalledAsync();
             if (!_library.AnyStoreFound && games.Count == 0)
                 EmptyText.Text = "Não encontrei Steam, Epic nem GOG neste computador.";
-
-            // Covers for Epic, GOG and added games come from the web: when something new was saved, load the list again.
-            if (await _library.DownloadMissingArtAsync(games))
-            {
-                Reconcile(await _library.LoadAsync());
-                Rebuild();
-                _notes.Add("Capas atualizadas", "Baixei imagens novas para a sua biblioteca.", "\uE91B");
-                UpdateBell();
-            }
         }
-        finally { _refreshing = false; }
+        finally { _refreshing = false; } // the lists are ready: what follows (web pictures) must not make an install wait
     }
 
     /// <summary>Keeps the same card for the same game (its pictures stay loaded), adds new games and drops the ones that are gone.</summary>
@@ -144,6 +161,7 @@ public partial class MainWindow : Window
         }
         foreach (var gone in _cards.Keys.Where(k => !seen.Contains(k)).ToList()) _cards.Remove(gone);
         _all = list;
+        SyncDetail();
     }
 
     private IEnumerable<GameCard> ByRecent() =>
@@ -194,27 +212,48 @@ public partial class MainWindow : Window
 
     private void SelectTab(string tab)
     {
+        var changed = _tab != tab;
         _tab = tab;
         ApplyLibraryView();
+        if (changed)
+            Motion.Enter(_tab == "Recent" ? RecentList : _tab == "Apps" ? AppsPanel : LibraryGrid, rise: 10, milliseconds: 180);
     }
 
     private void ApplyLibraryView()
     {
+        if (_page == "Library")
+        {
+            NavSearch.IsChecked = _tab == "Search";
+            NavLibrary.IsChecked = _tab != "Search";
+        }
         TabInstalled.IsChecked = _tab == "Installed";
         TabRecent.IsChecked = _tab == "Recent";
         TabFavorites.IsChecked = _tab == "Favorites";
         TabSteam.IsChecked = _tab == "Steam";
         TabEpic.IsChecked = _tab == "Epic";
         TabGog.IsChecked = _tab == "GOG";
+        TabApps.IsChecked = _tab == "Apps";
+        TabManual.IsChecked = _tab == "Manual";
         TabSteam.Visibility = TabEpic.Visibility = Visibility.Visible;
         TabGog.Visibility = GogTabVisible() ? Visibility.Visible : Visibility.Collapsed;
         if (_tab == "GOG" && !GogTabVisible()) _tab = "Installed";
         var recentView = _tab == "Recent";
+        var appsView = _tab == "Apps";
+        var searchView = _tab == "Search";
+        SearchHost.Visibility = searchView ? Visibility.Visible : Visibility.Collapsed;
+        AddGameButton.Visibility = _tab == "Manual" ? Visibility.Visible : Visibility.Collapsed;
         Toolbar.Visibility = Visibility.Visible;
-        FilterButton.Visibility = recentView || IsStoreTab(_tab) ? Visibility.Collapsed : Visibility.Visible;
-        SortButton.Visibility = recentView ? Visibility.Collapsed : Visibility.Visible;
-        LibraryGrid.Visibility = recentView ? Visibility.Collapsed : Visibility.Visible;
+        FilterButton.Visibility = recentView || appsView || searchView || _tab == "Manual" || IsStoreTab(_tab) ? Visibility.Collapsed : Visibility.Visible;
+        SortButton.Visibility = recentView || appsView || searchView ? Visibility.Collapsed : Visibility.Visible;
+        LibraryGrid.Visibility = recentView || appsView ? Visibility.Collapsed : Visibility.Visible;
         RecentList.Visibility = recentView ? Visibility.Visible : Visibility.Collapsed;
+        AppsPanel.Visibility = appsView ? Visibility.Visible : Visibility.Collapsed;
+        if (appsView)
+        {
+            LibraryEmpty.Visibility = Visibility.Collapsed;
+            RebuildApps();
+            return;
+        }
         FilterText.Text = Filters[_filter].Label;
         SortText.Text = SortNames[(int)_sort];
 
@@ -228,8 +267,25 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (searchView)
+        {
+            var query = SearchBox.Text.Trim();
+            var found = new List<GameCard>();
+            if (query.Length > 0)
+                found = _all.Concat(_notInstalled).GroupBy(c => c.Key).Select(g => g.First())
+                    .Where(c => NameMatches(c.Name, query))
+                    .OrderBy(c => c.Name.StartsWith(query, StringComparison.CurrentCultureIgnoreCase) ? 0 : 1)
+                    .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            SetGrid(found);
+            CountText.Text = query.Length == 0 ? "" : Count(found.Count);
+            LibraryEmpty.Visibility = found.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            LibraryEmpty.Text = query.Length == 0 ? "Aperte Y para digitar o nome de um jogo." : $"Nenhum jogo encontrado para \"{query}\".";
+            return;
+        }
+
         IEnumerable<GameCard> items = _all;
         if (_tab == "Favorites") items = items.Where(c => c.IsFavorite);
+        if (_tab == "Manual") items = items.Where(c => c.Game.Source == "Manual");
         if (IsStoreTab(_tab))
         {
             // The store's tab: the games installed from it first (in the chosen order), then the ones the account owns but are not installed.
@@ -246,7 +302,7 @@ public partial class MainWindow : Window
         SetGrid(shown);
         CountText.Text = Count(shown.Count);
         LibraryEmpty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        LibraryEmpty.Text = IsStoreTab(_tab) ? NotInstalledEmptyText(_tab) : _tab == "Favorites" ? "Nenhum favorito ainda. Aperte Y sobre um jogo para favoritar." : "Nenhum jogo aqui.";
+        LibraryEmpty.Text = IsStoreTab(_tab) ? NotInstalledEmptyText(_tab) : _tab == "Favorites" ? "Nenhum favorito ainda. Aperte X sobre um jogo para favoritar." : _tab == "Manual" ? "Nenhum jogo adicionado. Use o botão \"Adicionar jogo\" acima para escolher o .exe de um jogo." : "Nenhum jogo aqui.";
     }
 
     // The grid shows the games in chunks: building hundreds of tiles at once made the tabs slow and the controller laggy.
@@ -393,7 +449,7 @@ public partial class MainWindow : Window
     // Horizontal row: scroll so the focused tile (plus ring and zoom) is never cut by the window edge.
     private void KeepInView(FrameworkElement item)
     {
-        if (item.IsDescendantOf(LibraryGrid))
+        if (item.IsDescendantOf(LibraryGrid) || item.IsDescendantOf(AppsPanel))
         {
             var top = item.TransformToAncestor(LibraryScroll).Transform(new Point(0, 0)).Y;
             var bottom = top + item.ActualHeight;
@@ -425,7 +481,14 @@ public partial class MainWindow : Window
 
     private void Play(GameCard card)
     {
+        if (_runs.ContainsKey(card.Key)) { Say($"{card.Name} já está abrindo ou aberto."); return; }
         if (card.Game.NotInstalled) { InstallGame(card); return; }
+        ShowLaunchDialog(card); // the game starts when the count ends
+    }
+
+    private void LaunchNow(GameCard card)
+    {
+        if (_runs.ContainsKey(card.Key)) return;
         try
         {
             _library.Launch(card.Game);
@@ -434,6 +497,7 @@ public partial class MainWindow : Window
             record.LastPlayed = DateTimeOffset.Now;
             App.Store.Save(App.Settings);
             Say($"Abrindo {card.Name}…");
+            TrackRun(card);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -443,6 +507,7 @@ public partial class MainWindow : Window
 
     private void ToggleFavorite()
     {
+        if (_page == "Library" && _tab == "Apps" && _detail is null) return;
         if ((_detail ?? _focused) is not { } card) return;
         var favorites = App.Settings.Favorites;
         if (!favorites.Remove(card.Key)) favorites.Add(card.Key);
@@ -466,6 +531,8 @@ public partial class MainWindow : Window
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
+        if (LaunchOpen) { if (e.Key is Key.Escape or Key.Back) CancelLaunch(); else if (e.Key is Key.Enter or Key.Space) return; e.Handled = true; return; }
+        if (Keyboard.FocusedElement is TextBox && e.Key is Key.F or Key.P) return; // those letters are text there
         switch (e.Key)
         {
             case Key.Escape or Key.Back: GoBack(); e.Handled = true; break;
@@ -473,6 +540,8 @@ public partial class MainWindow : Window
             case Key.F: ToggleFavorite(); e.Handled = true; break;
             case Key.P: PlayFocused(); e.Handled = true; break;
             case Key.F9: TogglePanel("Power"); e.Handled = true; break;
+            case Key.Down when TryMoveInSearch(FocusNavigationDirection.Down): e.Handled = true; break;
+            case Key.Up when TryMoveInSearch(FocusNavigationDirection.Up): e.Handled = true; break;
             case Key.PageUp: StepTab(-1); e.Handled = true; break;
             case Key.PageDown: StepTab(+1); e.Handled = true; break;
         }
@@ -480,18 +549,54 @@ public partial class MainWindow : Window
 
     private void GoBack()
     {
+        if (LaunchOpen) { CancelLaunch(); return; }
+        Sfx.Play("back");
+        if (OskOpen) { CloseOsk(); return; }
         if (_panel is not null) { ClosePanel(); return; }
+        if (GameOptions.Visibility == Visibility.Visible) { CloseGameOptions(); return; }
         if (SettingsPage.Visibility == Visibility.Visible) { CloseSettings(); return; }
         if (_detail is not null) { CloseDetails(); return; }
-        if (_page == "Library") ShowPage("Home");
+        if (_page is "Library" or "Store" or "Friends") ShowPage("Home");
     }
 
     private void StepTab(int delta)
     {
+        if (_page is "Home" or "Friends")
+        {
+            // These pages have no tabs: LB/RB walk through the pages of the top bar instead.
+            var pages = new[] { "Home", "Library", "Search", "Store", "Friends" };
+            var at = _page == "Home" ? 0 : 4;
+            ShowPage(pages[(at + delta + pages.Length) % pages.Length]);
+            Sfx.Play("tab");
+            return;
+        }
+        Sfx.Play("tab");
+        if (_page == "Store")
+        {
+            var order = new[] { "Browse", "Deals", "Wish" };
+            SelectStoreTab(order[(Math.Max(0, Array.IndexOf(order, _storeTab)) + delta + order.Length) % order.Length]);
+            RefocusSoon();
+            return;
+        }
         if (_page != "Library") return;
         var tabs = new List<string> { "Installed", "Recent", "Favorites", "Steam", "Epic" };
         if (GogTabVisible()) tabs.Add("GOG");
-        SelectTab(tabs[(Math.Max(0, tabs.IndexOf(_tab)) + delta + tabs.Count) % tabs.Count]);
+        tabs.Add("Manual");
+        tabs.Add("Apps");
+        var current = tabs.IndexOf(_tab);
+        if (current < 0) current = tabs.IndexOf(_tabBeforeSearch is "Search" ? "Installed" : _tabBeforeSearch); // coming from the search: continue from the tab it left
+        SelectTab(tabs[(Math.Max(0, current) + delta + tabs.Count) % tabs.Count]);
+        RefocusSoon();
+    }
+
+    /// <summary>The tab change rebuilds the page and can remove the element that had the focus (the controller then stopped responding): give the focus back.</summary>
+    private void RefocusSoon() => Dispatcher.BeginInvoke(new Action(EnsureFocus), DispatcherPriority.Loaded);
+
+    private void EnsureFocus()
+    {
+        if (LaunchOpen || OskOpen || _panel is not null) return;
+        if (Keyboard.FocusedElement is FrameworkElement { IsVisible: true, IsEnabled: true, IsLoaded: true }) return;
+        FocusContent();
     }
 
     private void OnPad(GamepadButton button)
@@ -499,6 +604,13 @@ public partial class MainWindow : Window
         if (!IsActive) return; // a game in front keeps its own controller input
         Dispatcher.BeginInvoke(new Action(() =>
         {
+            if (LaunchOpen)
+            {
+                if (button == GamepadButton.B) CancelLaunch();
+                else if (button == GamepadButton.A) { LaunchCancel.Focus(); Press(); }
+                return; // nothing else reacts while the count runs
+            }
+            if (OskOpen && HandleOskButton(button)) return;
             switch (button)
             {
                 case GamepadButton.Up: Move(FocusNavigationDirection.Up); break;
@@ -507,26 +619,55 @@ public partial class MainWindow : Window
                 case GamepadButton.Right: Move(FocusNavigationDirection.Right); break;
                 case GamepadButton.A: Press(); break;
                 case GamepadButton.B: GoBack(); break;
-                case GamepadButton.Y: ToggleFavorite(); break;
+                case GamepadButton.X: ToggleFavorite(); break;
                 case GamepadButton.Start: PlayFocused(); break;
                 case GamepadButton.Select: TogglePanel("Power"); break;
-                case GamepadButton.X: _ = RefreshAsync(); break;
+                case GamepadButton.Y: OpenSearch(keyboard: true); break;
                 case GamepadButton.LeftShoulder: if (SettingsPage.Visibility != Visibility.Visible) StepTab(-1); break;
                 case GamepadButton.RightShoulder: if (SettingsPage.Visibility != Visibility.Visible) StepTab(+1); break;
             }
         }));
     }
 
-    private void Move(FocusNavigationDirection direction)
+    /// <summary>On the search page: down from any tab goes to the search bar, and up from the bar goes back to the tab.</summary>
+    private bool TryMoveInSearch(FocusNavigationDirection direction)
     {
-        if (Keyboard.FocusedElement is UIElement current) current.MoveFocus(new TraversalRequest(direction));
-        else FocusContent();
+        if (!InSearch || OskOpen || _panel is not null || _detail is not null) return false;
+        var focused = Keyboard.FocusedElement;
+        if (direction == FocusNavigationDirection.Down && focused is ToggleButton { Style: var st } && ReferenceEquals(st, FindResource("TabPill")))
+        {
+            SearchBox.Focus();
+            return true;
+        }
+        if (direction == FocusNavigationDirection.Down && ReferenceEquals(focused, SearchBox))
+        {
+            if (FirstTile() is { } tile) tile.Focus();
+            return true;
+        }
+        if (direction == FocusNavigationDirection.Up && ReferenceEquals(focused, SearchBox))
+        {
+            NavSearch.Focus();
+            return true;
+        }
+        return false;
     }
 
-    private static void Press()
+    private void Move(FocusNavigationDirection direction)
     {
+        if (Keyboard.FocusedElement is not FrameworkElement { IsVisible: true, IsEnabled: true, IsLoaded: true }) { FocusContent(); return; }
+        var before = Keyboard.FocusedElement;
+        if (TryMoveInSearch(direction)) { Sfx.Play("move"); return; }
+        if (before is UIElement current) current.MoveFocus(new TraversalRequest(direction));
+        else FocusContent();
+        if (!ReferenceEquals(before, Keyboard.FocusedElement)) Sfx.Play("move");
+    }
+
+    private void Press()
+    {
+        Sfx.Play("select");
         switch (Keyboard.FocusedElement)
         {
+            case TextBox box: ShowOsk(box); break;
             case ToggleButton toggle: toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
             case Button button: button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
         }

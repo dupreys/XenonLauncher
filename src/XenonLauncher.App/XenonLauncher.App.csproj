@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>XenonLauncher.App</RootNamespace>
     <AssemblyName>XenonLauncher</AssemblyName>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\xenon.ico</ApplicationIcon>
   </PropertyGroup>
@@ -16,6 +16,7 @@
   <ItemGroup>
     <Resource Include="Assets\xenon.ico" />
     <Resource Include="Assets\logo.png" />
+    <Resource Include="Assets\Sounds\*.wav" />
   </ItemGroup>
 
   <ItemGroup>
