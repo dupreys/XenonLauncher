@@ -86,6 +86,11 @@ public partial class MainWindow
         Topmost = false;
         Activate();
         WindowFront.BringToFront(new WindowInteropHelper(this).Handle);
+        RefreshWindowBounds();
+        // the game may still be handing the screen back (resolution change): fix the window once more a moment later
+        var later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
+        later.Tick += (_, _) => { later.Stop(); RefreshWindowBounds(); ApplyScale(); FitTiles(); EnsureFocus(); };
+        later.Start();
         Dispatcher.BeginInvoke(new Action(EnsureFocus), DispatcherPriority.Loaded);
     }
 

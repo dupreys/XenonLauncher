@@ -2,7 +2,9 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using XenonLauncher.Core.Steam;
 
 namespace XenonLauncher.App;
@@ -17,13 +19,192 @@ internal static class SteamStore
     private const string Api = "https://api.steampowered.com";
     private const string Cdn = "https://cdn.cloudflare.steamstatic.com/steam/apps";
 
-    public sealed record StoreItem(string AppId, string Name, int Discount, string? Final, string? Original, string? Headline, string? ImageUrl, long Added = 0);
+    public sealed record StoreItem(string AppId, string Name, int Discount, string? Final, string? Original, string? Headline, string? ImageUrl, long Added = 0, string? AltImage = null);
 
-    public sealed record Featured(List<StoreItem> Highlights, List<StoreItem> Specials, List<StoreItem> TopSellers, List<StoreItem> NewReleases, List<StoreItem> ComingSoon);
+    public sealed record Featured(List<StoreItem> Highlights, List<StoreItem> Specials, List<StoreItem> TopSellers, List<StoreItem> NewReleases, List<StoreItem> ComingSoon, List<StoreItem>? Popular = null, List<StoreItem>? Discounts = null);
 
     public sealed record FriendData(string SteamId, string Name, string? Avatar, string? GameId, string? GameName, long LastLogoff, int PersonaState = 0);
 
     public sealed record ActivityData(string FriendName, string? Avatar, string AppId, string GameName, int Minutes);
+
+    // ---- The store page picture (header) of each game -----------------------------------------------------------------------
+    // The Steam store page shows the game's "header" picture at the top right. Its exact address (it can sit under a hashed folder)
+    // comes from the store data of the game. It is asked once per game and kept on disk.
+
+    private static ConcurrentDictionary<string, string>? _headers;
+    private static int _unsavedHeaders;
+    private static readonly SemaphoreSlim DetailSlots = new(6);
+    private static string HeadersFile => Path.Combine(XenonLauncher.Core.Settings.SettingsStore.DefaultDirectory, "cache", "header-urls.json");
+
+    private static ConcurrentDictionary<string, string> Headers()
+    {
+        if (_headers is not null) return _headers;
+        try
+        {
+            if (File.Exists(HeadersFile) && JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(HeadersFile)) is { } saved)
+                return _headers = new ConcurrentDictionary<string, string>(saved);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        return _headers = new ConcurrentDictionary<string, string>();
+    }
+
+    public static void SaveHeaders()
+    {
+        try
+        {
+            if (_headers is null || _headers.IsEmpty) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(HeadersFile)!);
+            File.WriteAllText(HeadersFile, JsonSerializer.Serialize(_headers.Take(4000).ToDictionary(k => k.Key, k => k.Value)));
+            _unsavedHeaders = 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>The address of the store-page picture of a game (null when Steam gives none).</summary>
+    public static async Task<string?> HeaderUrlAsync(HttpClient http, string appId)
+    {
+        var map = Headers();
+        if (map.TryGetValue(appId, out var known)) return known;
+        await DetailSlots.WaitAsync();
+        try
+        {
+            if (map.TryGetValue(appId, out known)) return known;
+            var found = await AppDetailsImageAsync(http, appId);
+            if (found is null) return null;
+            map[appId] = found;
+            if (Interlocked.Increment(ref _unsavedHeaders) >= 6) SaveHeaders();
+            return found;
+        }
+        finally { DetailSlots.Release(); }
+    }
+
+    public static bool TryHeaderUrl(string appId, out string? url)
+    {
+        var found = Headers().TryGetValue(appId, out var u);
+        url = u;
+        return found;
+    }
+
+    /// <summary>Forgets the addresses of games that are no longer on any list (only when the file has grown a lot).</summary>
+    public static void PruneHeaders(HashSet<string> keepApps)
+    {
+        var map = Headers();
+        if (map.Count < 600) return;
+        foreach (var key in map.Keys.Where(k => !keepApps.Contains(k)).ToList()) map.TryRemove(key, out _);
+        SaveHeaders();
+    }
+
+    private static string WishFile => Path.Combine(XenonLauncher.Core.Settings.SettingsStore.DefaultDirectory, "cache", "wishlist.json");
+
+    /// <summary>The wishlist of the last visit (any age), so the tab opens at once while the new one is fetched.</summary>
+    public static List<StoreItem>? LoadWishlistCached()
+    {
+        try
+        {
+            if (!File.Exists(WishFile)) return null;
+            return JsonSerializer.Deserialize<List<StoreItem>>(File.ReadAllText(WishFile));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
+    public sealed record FriendsDisk(List<FriendData> Friends, List<ActivityData> Activity);
+
+    private static string FriendsFile => Path.Combine(XenonLauncher.Core.Settings.SettingsStore.DefaultDirectory, "cache", "friends.json");
+
+    /// <summary>The friends of the last visit (any age), so the page opens at once while the new list is fetched.</summary>
+    public static FriendsDisk? LoadFriendsCached()
+    {
+        try { return File.Exists(FriendsFile) ? JsonSerializer.Deserialize<FriendsDisk>(File.ReadAllText(FriendsFile)) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
+    public static void SaveFriendsCached(FriendsDisk data)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FriendsFile)!);
+            File.WriteAllText(FriendsFile, JsonSerializer.Serialize(data));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    public static void SaveWishlistCached(List<StoreItem> list)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(WishFile)!);
+            File.WriteAllText(WishFile, JsonSerializer.Serialize(list));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>True when the address of the game is already known (no request needed).</summary>
+    public static bool HasHeaderUrl(string appId) => Headers().ContainsKey(appId);
+
+    /// <summary>Last resort for a picture: the store page data of one game (its header address, whatever path it lives under).</summary>
+    public static async Task<string?> AppDetailsImageAsync(HttpClient http, string appId)
+    {
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+            var json = await http.GetStringAsync($"{Store}/api/appdetails?appids={Uri.EscapeDataString(appId)}&filters=basic&cc=br&l=portuguese", limit.Token);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty(appId, out var entry) && entry.TryGetProperty("data", out var data)
+                && data.TryGetProperty("header_image", out var h) && h.ValueKind == JsonValueKind.String) return h.GetString();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException) { }
+        return null;
+    }
+
+    private const string AssetBase = "https://shared.akamai.steamstatic.com/store_item_assets/";
+
+    /// <summary>The real header picture of a store item (from IStoreBrowseService assets). Null when the item has none.</summary>
+    private static string? AssetFrom(JsonElement item, string appId)
+    {
+        try
+        {
+            if (!item.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Object) return null;
+            if (!assets.TryGetProperty("asset_url_format", out var f) || f.ValueKind != JsonValueKind.String) return null;
+            string? file = null;
+            foreach (var key in new[] { "header", "main_capsule", "small_capsule", "library_capsule", "hero_capsule", "page_background" })
+                if (assets.TryGetProperty(key, out var h) && h.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(h.GetString())) { file = h.GetString(); break; }
+            if (string.IsNullOrEmpty(file)) return null;
+            var tokens = 0;
+            var path = Regex.Replace(f.GetString() ?? "", "\\$\\{[^}]*\\}|%[A-Za-z_]+%", _ => ++tokens == 1 ? appId : file);
+            return path.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? path : AssetBase + path.TrimStart('/');
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { return null; }
+    }
+
+    /// <summary>One request for the real pictures of many games (appid -> header URL), so cards never depend on guessing file names.</summary>
+    public static async Task<Dictionary<string, string>> ResolveAssetsAsync(HttpClient http, IEnumerable<string> appIds, CancellationToken ct = default)
+    {
+        var map = new Dictionary<string, string>();
+        foreach (var batch in appIds.Distinct().Where(i => long.TryParse(i, out _)).Chunk(60))
+        {
+            try
+            {
+                var input = JsonSerializer.Serialize(new
+                {
+                    ids = batch.Select(b => new { appid = long.Parse(b) }).ToArray(),
+                    context = new { language = "portuguese", country_code = "BR" },
+                    data_request = new { include_basic_info = false, include_assets = true },
+                });
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                limit.CancelAfter(TimeSpan.FromSeconds(8));
+                var json = await http.GetStringAsync($"{Api}/IStoreBrowseService/GetItems/v1/?input_json={Uri.EscapeDataString(input)}", limit.Token);
+                using var doc = JsonDocument.Parse(json);
+                if (!doc.RootElement.TryGetProperty("response", out var r) || !r.TryGetProperty("store_items", out var items) || items.ValueKind != JsonValueKind.Array) continue;
+                foreach (var el in items.EnumerateArray())
+                    if (el.TryGetProperty("appid", out var a) && a.TryGetInt64(out var id) && AssetFrom(el, id.ToString()) is { } url) map[id.ToString()] = url;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or FormatException)
+            {
+                if (ct.IsCancellationRequested) throw;
+            }
+        }
+        return map;
+    }
 
     public static string HeaderUrl(string appId) => $"{Cdn}/{appId}/header.jpg";
     public static string CapsuleUrl(string appId) => $"{Cdn}/{appId}/capsule_616x353.jpg";
@@ -41,19 +222,87 @@ internal static class SteamStore
         limit.CancelAfter(TimeSpan.FromSeconds(15));
         var first = GetTextAsync(http, $"{Store}/api/featured/?cc=br&l=portuguese", limit.Token, ct);
         var second = GetTextAsync(http, $"{Store}/api/featuredcategories?cc=br&l=portuguese", limit.Token, ct);
+        var third = GetTextAsync(http, SearchUrl(popularNew: true), limit.Token, ct);
+        var fourth = GetTextAsync(http, SearchUrl(popularNew: false), limit.Token, ct);
         var featured = await first;
         var categories = await second;
-        var data = ParseFeatured(featured, categories);
-        if (data.Highlights.Count + data.Specials.Count + data.TopSellers.Count > 0)
+        var popular = await third;
+        var discounts = await fourth;
+        var data = ParseFeatured(featured, categories, popular, discounts);
+
+        // The sharp header of each game on the two search lists (the same pictures the wishlist uses). Asked once for the whole page.
+        Dictionary<string, string>? assetMap = null;
+        try
+        {
+            using var assetLimit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            assetLimit.CancelAfter(TimeSpan.FromSeconds(10));
+            assetMap = await ResolveAssetsAsync(http, (data.Popular ?? new()).Concat(data.Discounts ?? new()).Select(i => i.AppId), assetLimit.Token);
+            if (assetMap.Count > 0) data = ParseFeatured(featured, categories, popular, discounts, assetMap);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException) { if (ct.IsCancellationRequested) throw; }
+
+        if (data.Highlights.Count + data.Specials.Count + data.TopSellers.Count + (data.Popular?.Count ?? 0) > 0)
         {
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(CacheFile)!);
-                await File.WriteAllTextAsync(CacheFile, JsonSerializer.Serialize(new[] { featured ?? "", categories ?? "" }), CancellationToken.None);
+                await File.WriteAllTextAsync(CacheFile, JsonSerializer.Serialize(new[] { featured ?? "", categories ?? "", popular ?? "", discounts ?? "", JsonSerializer.Serialize(assetMap ?? new Dictionary<string, string>()) }), CancellationToken.None);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         return data;
+    }
+
+    /// <summary>The store search (the same lists as the Steam site): popular new releases for Navegar, games on sale for Ofertas.</summary>
+    private static string SearchUrl(bool popularNew) => popularNew
+        ? $"{Store}/search/results/?query&start=0&count=48&sort_by=Released_DESC&filter=popularnew&os=win&infinite=1&cc=br&l=portuguese"
+        : $"{Store}/search/results/?query&start=0&count=48&specials=1&os=win&infinite=1&cc=br&l=portuguese";
+
+    /// <summary>The lines of a store search answer (JSON with the result rows as HTML).</summary>
+    private static List<StoreItem> ParseSearch(string? json)
+    {
+        var list = new List<StoreItem>();
+        if (string.IsNullOrWhiteSpace(json)) return list;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("results_html", out var htmlEl)) return list;
+            var html = htmlEl.GetString() ?? "";
+            // Each result is one <a ... data-ds-appid="ID" ... class="search_result_row ..."> ... </a>; the id is in the tag itself.
+            foreach (Match anchor in Regex.Matches(html, "(<a\\b[^>]*search_result_row[^>]*>)(.*?)</a>", RegexOptions.Singleline))
+            {
+                var tag = anchor.Groups[1].Value;
+                var row = anchor.Groups[2].Value;
+                var id = Regex.Match(tag, "data-ds-appid=\"(\\d+)");
+                var title = Regex.Match(row, "<span class=\"title\">(.*?)</span>", RegexOptions.Singleline);
+                if (!id.Success || !title.Success) continue;
+                var appId = id.Groups[1].Value;
+                if (list.Any(i => i.AppId == appId)) continue;
+                var name = WebUtility.HtmlDecode(title.Groups[1].Value).Trim();
+                if (name.Length == 0) continue;
+                var pctMatch = Regex.Match(row, "discount_pct\">\\s*-?(\\d+)%");
+                if (!pctMatch.Success) pctMatch = Regex.Match(tag + row, "data-discount=\"(\\d+)\"");
+                var pct = pctMatch.Success ? int.Parse(pctMatch.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
+                string? Clean(string pattern)
+                {
+                    var m = Regex.Match(row, pattern, RegexOptions.Singleline);
+                    if (!m.Success) return null;
+                    var text = WebUtility.HtmlDecode(Regex.Replace(m.Groups[1].Value, "<.*?>", "")).Trim();
+                    return text.Length == 0 ? null : text;
+                }
+                var final = Clean("discount_final_price[^>]*>(.*?)</div>");
+                var original = pct > 0 ? Clean("discount_original_price[^>]*>(.*?)</div>") : null;
+                // the picture the store itself shows for this result (new games keep it under a hashed path), in a bigger size
+                // The search only shows a tiny capsule (120 or 231 px wide). The sharp header of the same game sits in the same folder.
+                var image = Regex.Match(row, "<img[^>]*\\ssrc=\"([^\"]+)\"");
+                var twice = Regex.Match(row, "srcset=\"[^\"]*?(\\S+)\\s+2x");
+                string? capsule = twice.Success ? WebUtility.HtmlDecode(twice.Groups[1].Value) : image.Success ? WebUtility.HtmlDecode(image.Groups[1].Value) : null;
+                var header = capsule is null ? null : Regex.Replace(capsule, "capsule_[A-Za-z0-9_]+(?=\\.jpg)", "header");
+                list.Add(new StoreItem(appId, name, pct, final, original, null, header ?? capsule, AltImage: capsule));
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException) { }
+        return list;
     }
 
     /// <summary>What the last successful visit saw (so the page can open at once while the new data comes).</summary>
@@ -63,9 +312,11 @@ internal static class SteamStore
         {
             if (!File.Exists(CacheFile) || DateTime.UtcNow - File.GetLastWriteTimeUtc(CacheFile) > maxAge) return null;
             var parts = JsonSerializer.Deserialize<string[]>(File.ReadAllText(CacheFile));
-            if (parts is not { Length: 2 }) return null;
-            var data = ParseFeatured(parts[0], parts[1]);
-            return data.Highlights.Count + data.Specials.Count + data.TopSellers.Count > 0 ? data : null;
+            if (parts is not { Length: 2 or 4 or 5 }) return null;
+            Dictionary<string, string>? map = null;
+            if (parts.Length == 5) { try { map = JsonSerializer.Deserialize<Dictionary<string, string>>(parts[4]); } catch (JsonException) { } }
+            var data = ParseFeatured(parts[0], parts[1], parts.Length >= 4 ? parts[2] : null, parts.Length >= 4 ? parts[3] : null, map);
+            return data.Highlights.Count + data.Specials.Count + data.TopSellers.Count + (data.Popular?.Count ?? 0) > 0 ? data : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
@@ -80,7 +331,7 @@ internal static class SteamStore
         }
     }
 
-    private static Featured ParseFeatured(string? featuredJson, string? categoriesJson)
+    private static Featured ParseFeatured(string? featuredJson, string? categoriesJson, string? popularJson = null, string? discountsJson = null, Dictionary<string, string>? assets = null)
     {
         var highlights = new List<StoreItem>();
         var specials = new List<StoreItem>();
@@ -131,7 +382,9 @@ internal static class SteamStore
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
 
-        return new Featured(highlights, specials, top, news, soon);
+        List<StoreItem> Sharp(List<StoreItem> list) => assets is null ? list
+            : list.Select(i => assets.TryGetValue(i.AppId, out var url) ? i with { ImageUrl = url, AltImage = i.AltImage ?? i.ImageUrl } : i).ToList();
+        return new Featured(highlights, specials, top, news, soon, Sharp(ParseSearch(popularJson)), Sharp(ParseSearch(discountsJson)));
     }
 
     private static StoreItem? ParseItem(JsonElement el)
@@ -186,7 +439,7 @@ internal static class SteamStore
             {
                 ids = batch.Select(b => new { appid = long.Parse(b.Id) }).ToArray(),
                 context = new { language = "portuguese", country_code = "BR" },
-                data_request = new { include_basic_info = false },
+                data_request = new { include_basic_info = false, include_assets = true },
             });
             try
             {
@@ -208,7 +461,7 @@ internal static class SteamStore
                         if (pct > 0) original = S("formatted_original_price");
                     }
                     var added = ids.FirstOrDefault(i => i.Id == appId.ToString()).Added;
-                    result.Add(new StoreItem(appId.ToString(), name!.Trim(), pct, final, original, null, null, added));
+                    result.Add(new StoreItem(appId.ToString(), name!.Trim(), pct, final, original, null, AssetFrom(el, appId.ToString()), added));
                 }
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { if (ct.IsCancellationRequested) throw; }
@@ -255,7 +508,7 @@ internal static class SteamStore
     public static async Task<List<ActivityData>> FetchActivityAsync(HttpClient http, string apiKey, IReadOnlyList<FriendData> friends, CancellationToken ct = default)
     {
         var key = Uri.EscapeDataString(apiKey.Trim());
-        using var gate = new SemaphoreSlim(5);
+        using var gate = new SemaphoreSlim(10);
         var tasks = friends.Select(async friend =>
         {
             await gate.WaitAsync(ct);

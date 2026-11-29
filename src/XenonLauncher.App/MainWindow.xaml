@@ -36,6 +36,12 @@
                         <TextBlock x:Name="DownloadPercent" FontSize="20" Margin="8,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
+                <Button x:Name="AudioButton" Style="{StaticResource ToolButton}" Click="OnAudioClick" Width="56" Padding="0" Margin="0,0,12,0" ToolTip="Áudio" AutomationProperties.Name="Áudio">
+                    <TextBlock x:Name="AudioIcon" Text="&#xE767;" Style="{StaticResource Icon}" FontSize="24"/>
+                </Button>
+                <Button x:Name="NetworkButton" Style="{StaticResource ToolButton}" Click="OnNetworkClick" Width="56" Padding="0" Margin="0,0,16,0" ToolTip="Rede" AutomationProperties.Name="Rede">
+                    <TextBlock x:Name="NetworkIcon" Text="&#xE701;" Style="{StaticResource Icon}" FontSize="24"/>
+                </Button>
                 <Button x:Name="ProfileButton" Style="{StaticResource AvatarButton}" Click="OnProfileClick" ToolTip="Perfil">
                     <Grid Background="{StaticResource PillSel}">
                         <TextBlock x:Name="AvatarLetter" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -48,8 +54,8 @@
         </Grid>
 
         <!-- ================= Home ================= -->
-        <ScrollViewer x:Name="HomePage" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False">
-            <StackPanel Margin="80,0,80,70">
+        <ScrollViewer x:Name="HomePage" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="0,0,0,56">
+            <StackPanel Margin="80,0,80,24">
                 <Grid Height="440">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -122,7 +128,7 @@
         </ScrollViewer>
 
         <!-- ================= Library ================= -->
-        <Grid x:Name="LibraryPage" Grid.Row="1" Visibility="Collapsed" Margin="80,0,80,0">
+        <Grid x:Name="LibraryPage" Grid.Row="1" Visibility="Collapsed" Margin="80,0,80,56">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -174,7 +180,7 @@
                 <TextBlock x:Name="CountText" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="24" Foreground="{StaticResource TextSoft}"/>
             </Grid>
 
-            <ScrollViewer x:Name="LibraryScroll" ScrollChanged="OnLibraryScroll" Grid.Row="2" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-30,-12,-80,0">
+            <ScrollViewer x:Name="LibraryScroll" ScrollChanged="OnLibraryScroll" Grid.Row="2" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-30,-12,-80,-16">
                 <Grid Margin="30,26,80,50">
                     <ItemsControl x:Name="LibraryGrid" Focusable="False">
                         <ItemsControl.ItemsPanel>
@@ -194,7 +200,7 @@
         </Grid>
 
         <!-- ================= Store (Steam store) ================= -->
-        <Grid x:Name="StorePage" Grid.Row="1" Visibility="Collapsed" Margin="80,0,80,0">
+        <Grid x:Name="StorePage" Grid.Row="1" Visibility="Collapsed" Margin="80,0,80,56">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -206,15 +212,15 @@
                     <ToggleButton x:Name="StoreTabWish" Style="{StaticResource TabPill}" Content="Lista de desejos" Tag="Wish" Click="OnStoreTabClick"/>
                 </StackPanel>
             </Border>
-            <ScrollViewer x:Name="StoreScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-40,0,-80,0">
-                <StackPanel x:Name="StoreContent" Margin="40,0,80,120"/>
+            <ScrollViewer x:Name="StoreScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-40,0,-80,-16">
+                <StackPanel x:Name="StoreContent" Margin="40,16,80,136"/>
             </ScrollViewer>
         </Grid>
 
         <!-- ================= Friends (what the Steam friends play) ================= -->
-        <Grid x:Name="FriendsPage" Grid.Row="1" Visibility="Collapsed" Margin="80,0,80,0">
-            <ScrollViewer x:Name="FriendsScroll" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-40,0,-80,0">
-                <StackPanel x:Name="FriendsContent" Margin="40,0,80,120"/>
+        <Grid x:Name="FriendsPage" Grid.Row="1" Visibility="Collapsed" Margin="80,0,80,56">
+            <ScrollViewer x:Name="FriendsScroll" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-40,0,-80,-16">
+                <StackPanel x:Name="FriendsContent" Margin="40,16,80,136"/>
             </ScrollViewer>
         </Grid>
 
@@ -285,7 +291,7 @@
                 </Grid>
 
                 <TextBlock Grid.Row="1" Text="Galeria" FontSize="30" FontWeight="SemiBold" Margin="0,34,0,10"/>
-                <ScrollViewer x:Name="GalleryScroll" Grid.Row="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False" Margin="-40,0,-80,0">
+                <ScrollViewer x:Name="GalleryScroll" Grid.Row="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False" Margin="-40,0,-80,56">
                     <StackPanel x:Name="GalleryRow" Orientation="Horizontal" Margin="40,10,80,50"/>
                 </ScrollViewer>
             </Grid>
@@ -389,7 +395,7 @@
             <Grid Grid.Column="1" Margin="80,96,80,0">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <TextBlock x:Name="SetTitle" FontSize="34" FontWeight="SemiBold" Margin="0,0,0,26"/>
-                <ScrollViewer x:Name="SetScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-8,0">
+                <ScrollViewer x:Name="SetScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-8,0,-8,56">
                     <StackPanel x:Name="SetRows" Margin="8,4,8,60"/>
                 </ScrollViewer>
             </Grid>
@@ -446,6 +452,62 @@
                         <Grid Margin="6,4">
                             <StackPanel x:Name="DlList"/>
                             <TextBlock x:Name="DlEmpty" Text="Nenhum download em andamento." FontSize="22" Foreground="{StaticResource TextMuted}" Margin="8,24,0,24" Visibility="Collapsed" TextWrapping="Wrap"/>
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <Border x:Name="AudioPanel" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,64,50" Width="620"
+                    CornerRadius="30" Background="#F2171B1D" Padding="24,22,24,20">
+                <StackPanel>
+                    <TextBlock Text="Áudio" FontSize="28" Margin="4,0,0,14"/>
+                    <Button x:Name="VolumeRow" Style="{StaticResource GameRow}" Click="OnVolumeClick">
+                        <Grid Margin="10,12">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock x:Name="VolumeIcon" Text="&#xE767;" Style="{StaticResource Icon}" FontSize="28" Width="44"/>
+                            <Grid Grid.Column="1" Height="10" Margin="8,0,16,0" VerticalAlignment="Center">
+                                <Border Background="#3A4145" CornerRadius="5"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition x:Name="VolFillCol" Width="0.5*"/><ColumnDefinition x:Name="VolRestCol" Width="0.5*"/></Grid.ColumnDefinitions>
+                                    <Border Background="White" CornerRadius="5"/>
+                                </Grid>
+                            </Grid>
+                            <TextBlock x:Name="VolumeText" Grid.Column="2" FontSize="24" Width="76" TextAlignment="Right"/>
+                        </Grid>
+                    </Button>
+                    <TextBlock Text="◀ ▶ ajusta o volume  ·  A silencia" FontSize="15" Foreground="{StaticResource TextMuted}" Margin="12,-2,0,6"/>
+                    <TextBlock Text="Saída de áudio" FontSize="18" Foreground="{StaticResource TextMuted}" Margin="12,12,0,6"/>
+                    <StackPanel x:Name="AudioDevices"/>
+                    <Rectangle Height="1" Fill="#3A4145" Margin="12,8"/>
+                    <Button x:Name="BluetoothButton" Style="{StaticResource GameRow}" Click="OnBluetoothClick">
+                        <StackPanel Orientation="Horizontal" Margin="10,10"><TextBlock Text="&#xE702;" Style="{StaticResource Icon}" FontSize="28" Width="44"/><TextBlock Text="Conectar fone sem fio" FontSize="24"/></StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="NetworkPanel" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,64,50" Width="620" MaxHeight="880"
+                    CornerRadius="30" Background="#F2171B1D" Padding="24,22,24,16">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <TextBlock Text="Rede" FontSize="28" Margin="4,0,0,12"/>
+                    <StackPanel Grid.Row="1">
+                        <Border x:Name="NetWired" Visibility="Collapsed" CornerRadius="16" Background="{StaticResource Surface}" Padding="18,14" Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE839;" Style="{StaticResource Icon}" FontSize="28" Width="44"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Conexão cabeada" FontSize="24" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="NetWiredText" FontSize="16" Foreground="{StaticResource TextSoft}" TextTrimming="CharacterEllipsis" MaxWidth="440"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="NetRefresh" Style="{StaticResource GameRow}" Click="OnNetRefreshClick">
+                            <StackPanel Orientation="Horizontal" Margin="10,8"><TextBlock Text="&#xE72C;" Style="{StaticResource Icon}" FontSize="24" Width="44"/><TextBlock x:Name="NetWifiTitle" Text="Wi-Fi · atualizar redes" FontSize="22"/></StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <ScrollViewer x:Name="NetScroll" Grid.Row="2" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-6,0" MaxHeight="620">
+                        <Grid Margin="6,4">
+                            <StackPanel x:Name="NetList"/>
+                            <TextBlock x:Name="NetNote" FontSize="20" Foreground="{StaticResource TextMuted}" Margin="8,16,0,16" TextWrapping="Wrap"/>
                         </Grid>
                     </ScrollViewer>
                 </Grid>

@@ -11,8 +11,12 @@ Launcher de jogos para Windows em tela cheia, feito para o controle, com o visua
 - **Início:** cartão grande "Voltar a jogar" com o último jogo, lista "Jogue a seguir" e a fileira "Recentes". **LB/RB** passam pelas páginas do menu do topo.
 - **Biblioteca:** abas **Instalado**, **Jogados recentemente** (agrupados por "Última semana" e "Mais antigo"), **Favoritos**, **Steam**, **Epic**, **GOG**, **Adicionados** e **Aplicativos**. Filtro por loja e ordem (jogado pela última vez, alfabética, tamanho). A grade carrega em blocos, então continua rápida com centenas de jogos.
 - **Pesquisa:** ícone de lupa no menu do topo (entre Biblioteca e Loja) ou botão **Y**. Procura em todas as lojas, instalados ou não, ignorando maiúsculas e acentos, com um **teclado na tela** no visual do Xenon (A digita, X apaga, Y espaço, RT maiúsculas, B fecha). De qualquer aba da pesquisa, apertar para baixo leva à barra.
-- **Loja:** página com dados públicos da Steam: **Navegar** (destaques e sugestões), **Ofertas** e **Lista de desejos**. Os cartões abrem o jogo no cliente Steam; a compra nunca acontece no launcher.
-- **Amigos:** quem está jogando agora, amigos online (abre a conversa na Steam) e a atividade das últimas duas semanas. Precisa da chave da API Web da Steam.
+- **Loja:** página com dados públicos da Steam: **Navegar** (lançamentos populares), **Ofertas** (descontos e um atalho para os eventos e promoções da Steam) e **Lista de desejos**. As imagens são as mesmas da página do jogo na loja, nítidas e em cache (a segunda visita é instantânea; a Lista de desejos abre na hora com a lista da última visita). Os cartões abrem o jogo no cliente Steam; a compra nunca acontece no launcher.
+- **Amigos:** quem está jogando agora, amigos online e a atividade das últimas duas semanas. Abre rápido: mostra a lista da última visita na hora, atualiza em seguida e carrega a atividade em segundo plano (o launcher também pré-carrega tudo ao abrir). Precisa da chave da API Web da Steam.
+  - **Chat:** **A** em um amigo online abre a conversa da Steam **em tela cheia**, com o **teclado do launcher** embaixo para digitar com o controle (ou clicando com o mouse/analógico). Direcionais movem, **A** digita, **X** apaga, **Y** espaço, **RT** maiúsculas, **Menu** oculta/mostra o teclado e **B** fecha o chat e volta ao launcher. O launcher nunca entra na sua conta nem envia nada sozinho.
+- **Áudio** (botão ao lado do perfil): barra de volume (◀ ▶ ajustam, **A** silencia), escolha da saída de áudio (alto-falantes, fones, TV) e atalho **Conectar fone sem fio**, que abre o Bluetooth do Windows para parear; depois de conectado, o fone aparece na lista de saídas.
+- **Rede** (botão ao lado do perfil): mostra **Conexão cabeada** quando há cabo e lista as redes **Wi-Fi** com o sinal, para **conectar ou desconectar** (**A**). Redes protegidas novas pedem a senha na lista de redes do próprio Windows; o launcher não guarda senhas de Wi-Fi.
+- **Cache de imagens da Loja:** limpo automaticamente: imagens que saíram das listas da Steam e não são usadas há um dia são apagadas, com limite de 200 MB.
 - **Aplicativos:** Steam, Epic e GOG Galaxy (se instalados), Discord, Explorador de Arquivos, Edge, Microsoft Store, Configurações, AMD Adrenalin e NVIDIA App (só os que existem no PC), além de programas e sites salvos.
 - **Adicionados:** jogos fora das lojas. "Adicionar jogo" escolhe o .exe; na página do jogo dá para removê-lo da lista (os arquivos não são apagados).
 - **Jogos não instalados:** as abas das lojas mostram também os jogos da sua conta que ainda não estão no computador (esmaecidos). Ao instalar:
@@ -28,7 +32,7 @@ Launcher de jogos para Windows em tela cheia, feito para o controle, com o visua
 - **Perfil:** foto e plano de fundo da sua conta Steam, estatísticas, atualizar a biblioteca e Configurações.
 - **Menu de energia (Select):** suspender, reiniciar, desligar e sair do launcher.
 - **Travar o mouse:** em Configurações > Interface, esconde o cursor e ignora o mouse (só controle e teclado). Quando um jogo aberto pelo launcher fecha, o launcher volta para a frente.
-- **Animações leves** ao trocar de página ou aba e ao abrir a página de um jogo, e **efeitos sonoros** suaves de navegação (mover, confirmar, voltar, trocar de aba, abrir).
+- **Animações leves** ao trocar de página ou aba, ao passar de um jogo para outro (o cartão selecionado cresce suavemente), ao abrir a página de um jogo e os painéis de Perfil, Notificações, Áudio, Rede, Downloads e Energia, e **efeitos sonoros** suaves de navegação (mover, confirmar, voltar, trocar de aba, abrir).
 - **Configurações:** *Sistema* (relógio de 12 horas, pasta de dados, limpar cache, status do Modo Xbox, versão), *Interface* (relógio, dicas dos botões, jogos não instalados, jogos ocultos, preto puro para OLED, ordem da biblioteca) e *Integrações* (Steam, chave da API da Steam, chave do SteamGridDB, login da Epic e da GOG).
 - **Qualquer tela:** a interface se ajusta sozinha ao tamanho da tela, de um notebook pequeno a uma TV 4K, mantendo as proporções.
 - **Dicas dos botões do Xbox** no canto da tela, que mudam conforme a tela.
@@ -59,7 +63,7 @@ Cada versão publicada no GitHub (aba **Releases**) traz o instalador `XenonLaun
 
 Vinha do ArenaLauncher (nome antigo)? Desinstale-o antes; seus dados são movidos para a pasta nova na primeira abertura.
 
-Para publicar uma versão: `git tag v1.1.0 && git push origin v1.1.0` (ou Actions > Release > Run workflow para gerar só o instalador). O texto da release vem da seção `## v<versão>` do `NOTAS_PROJETOS.md`.
+Para publicar uma versão: `git tag v1.2.0 && git push origin v1.2.0` (ou Actions > Release > Run workflow para gerar só o instalador). O texto da release vem da seção `## v<versão>` do `NOTAS_PROJETOS.md`.
 
 ## Como rodar a partir do código
 
@@ -67,7 +71,7 @@ Para publicar uma versão: `git tag v1.1.0 && git push origin v1.1.0` (ou Action
 dotnet run --project src/XenonLauncher.App
 ```
 
-Requer Windows 10/11 e o .NET 8 SDK. Se algo falhar ao abrir, o launcher grava `crash.log` em `%AppData%\XenonLauncher`.
+Requer Windows 10/11 e o .NET 8 SDK (a primeira execução baixa o pacote NAudio, usado para o volume e a saída de áudio). Se algo falhar ao abrir, o launcher grava `crash.log` em `%AppData%\XenonLauncher`.
 
 ## Estrutura
 

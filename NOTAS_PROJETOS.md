@@ -108,4 +108,30 @@
 - Efeitos sonoros refeitos, mais suaves: tons quase puros, começo arredondado (sem estalo), volume mais baixo.
 - Adaptação a qualquer tela: a interface (desenhada para 1920x1080) é escalada por igual conforme o tamanho da janela, de notebook 1366x768 a TV 4K (com ou sem escala do Windows). Telas ultrawide e 4:3 também preenchem sem cortar.
 - Revisão geral do código antes de publicar: manipuladores de eventos, nomes do XAML, recursos e usings conferidos.
+- Corrigido: ao fechar um jogo que muda a resolução, o launcher voltava com uma faixa branca no topo (janela deslocada). Agora a janela é maximizada de novo ao voltar e quando a resolução da tela muda.
+- Corrigido: sobrava um espaço vazio à direita da biblioteca (e dos Aplicativos) em algumas telas. Os blocos agora se ajustam à largura e preenchem a linha por inteiro.
 
+## v1.2.0
+
+**Loja**
+- **Navegar** agora mostra os **lançamentos populares** da Steam e **Ofertas** mostra os **descontos**, com um cartão **Eventos e promoções da Steam**. Se a busca da Steam não responder, as abas voltam a mostrar o conteúdo anterior.
+- Imagens iguais às da página do jogo na loja (o "header"), nítidas e rápidas: endereço pedido à Steam (no máximo 6 ao mesmo tempo) e guardado em `cache\header-urls.json`; imagens em `cache\store-img`.
+- Nomes que apareciam trocados foram corrigidos e as dicas dos botões não ficam mais por cima dos jogos.
+- **Lista de desejos** bem mais rápida: abre na hora com a lista da última visita (`cache\wishlist.json`) e é pré-carregada ao abrir o launcher.
+- **Limpeza automática do cache de imagens**: apaga do disco o que saiu das listas e não é usado há 1 dia, com teto de 200 MB.
+
+**Amigos**
+- Abre bem mais rápido: lista da última visita na hora (`cache\friends.json`), lista nova logo em seguida e atividade carregada em segundo plano, com pré-carga ao abrir o launcher.
+- **Chat em tela cheia com teclado do launcher**: ao apertar A em um amigo online, a conversa da Steam abre maximizada e o teclado do launcher aparece embaixo (controle ou clique do mouse/analógico). B fecha o chat e volta ao launcher.
+
+**Áudio e Rede (novos botões ao lado do perfil)**
+- **Áudio**: volume, silenciar, escolha da saída de áudio e atalho para parear fones sem fio no Bluetooth do Windows.
+- **Rede**: conexão cabeada e redes Wi-Fi para conectar ou desconectar (senha de rede nova digitada na lista de redes do Windows).
+
+**Animações**
+- O cartão selecionado cresce suavemente ao passar de um jogo para outro (biblioteca, aplicativos, Loja).
+- Os painéis de Perfil, Notificações, Áudio, Rede, Downloads e Energia abrem com fade e subida leve.
+- O anel de seleção não é mais cortado nas bordas da Loja e de Amigos, e o título da página reaparece ao voltar ao topo.
+
+**Outros**
+- Novo pacote NAudio.Wasapi (volume e saída de áudio).

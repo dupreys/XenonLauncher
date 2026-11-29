@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>XenonLauncher.App</RootNamespace>
     <AssemblyName>XenonLauncher</AssemblyName>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\xenon.ico</ApplicationIcon>
   </PropertyGroup>
@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <!-- Epic and GOG sign-in pages inside the launcher (the Edge WebView2 runtime ships with Windows 10/11). -->
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2592.51" />
   </ItemGroup>
 

@@ -22,10 +22,8 @@ public partial class MainWindow
     private CancellationTokenSource? _friendsCts;
     private (DateTime At, SteamStore.Featured Data)? _featuredCache;
     private (DateTime At, List<SteamStore.StoreItem>? Items)? _wishCache;
-    private (DateTime At, FriendsSnapshot Data)? _friendsCache;
     private readonly Dictionary<string, ImageSource> _storeImages = new();
 
-    private sealed record FriendsSnapshot(List<SteamStore.FriendData> Friends, List<SteamStore.ActivityData> Activity, string? Problem);
 
     // ---- Shared bits ----------------------------------------------------------------------------------------------
 
@@ -67,7 +65,16 @@ public partial class MainWindow
         return wrap;
     }
 
-    /// <summary>Downloads a small picture off the UI thread (cached). Null on any failure.</summary>
+    private static readonly SemaphoreSlim PictureSlots = new(12);
+    private static string PictureCacheDir => System.IO.Path.Combine(XenonLauncher.Core.Settings.SettingsStore.DefaultDirectory, "cache", "store-img");
+
+    private static string PictureCachePath(string url)
+    {
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(url)));
+        return System.IO.Path.Combine(PictureCacheDir, hash + ".img");
+    }
+
+    /// <summary>Gets a small picture (disk cache first, at most 12 downloads at once, 6 s per address). Null on any failure.</summary>
     private async Task<ImageSource?> FetchPictureAsync(string? url, int width)
     {
         if (string.IsNullOrEmpty(url)) return null;
@@ -75,35 +82,102 @@ public partial class MainWindow
         if (_storeImages.TryGetValue(key, out var cached)) return cached;
         try
         {
-            var bytes = await LibraryService.Web.GetByteArrayAsync(url);
+            var file = PictureCachePath(url);
+            byte[]? bytes = null;
+            if (File.Exists(file) && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) < TimeSpan.FromDays(14))
+            {
+                try { bytes = await File.ReadAllBytesAsync(file); File.SetLastWriteTimeUtc(file, DateTime.UtcNow); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            if (bytes is null)
+            {
+                await PictureSlots.WaitAsync();
+                try
+                {
+                    try
+                    {
+                        // one quick try per address: the next address of the list is the retry
+                        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+                        bytes = await LibraryService.Web.GetByteArrayAsync(url, limit.Token);
+                    }
+                    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException) { }
+                }
+                finally { PictureSlots.Release(); }
+                if (bytes is null) return null;
+                try
+                {
+                    Directory.CreateDirectory(PictureCacheDir);
+                    await File.WriteAllBytesAsync(file, bytes);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+
+            var data = bytes;
             var image = await Task.Run<ImageSource?>(() =>
             {
                 var b = new BitmapImage();
                 b.BeginInit();
-                b.StreamSource = new MemoryStream(bytes);
+                b.StreamSource = new MemoryStream(data);
                 b.DecodePixelWidth = width;
                 b.CacheOption = BitmapCacheOption.OnLoad;
                 b.EndInit();
                 b.Freeze();
                 return b;
             });
-            if (image is not null && _storeImages.Count < 400) _storeImages[key] = image;
+            if (image is not null) { if (_storeImages.Count >= 300) foreach (var old in _storeImages.Keys.Take(150).ToList()) _storeImages.Remove(old); _storeImages[key] = image; }
             return image;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or NotSupportedException or IOException or InvalidOperationException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or NotSupportedException or IOException or InvalidOperationException or ArgumentException or FileFormatException)
         {
             return null;
         }
     }
 
-    /// <summary>Tries the store pictures one after another (new games use other file names).</summary>
-    private async Task FillStoreImageAsync(Image target, string appId, string? first, int width)
+    // Real picture addresses of the games on the page being built (one request for all of them).
+    private Task<Dictionary<string, string>>? _assets;
+
+    private void PrepareAssets(IEnumerable<string> appIds) =>
+        _assets = SteamStore.ResolveAssetsAsync(LibraryService.Web, appIds, CancellationToken.None);
+
+    // Header pictures already seen, by content: the same picture for two different games is Steam's "Header Capsule" placeholder.
+    private readonly Dictionary<string, string> _headerHashes = new();
+
+    private bool LooksLikePlaceholder(string url, string appId)
     {
-        foreach (var url in new[] { first, SteamStore.HeaderUrl(appId), SteamStore.CapsuleUrl(appId), SteamStore.AkamaiHeaderUrl(appId) })
+        try
         {
-            if (url is null) continue;
-            if (await FetchPictureAsync(url, width) is { } image) { target.Source = image; return; }
+            var file = PictureCachePath(url);
+            if (!File.Exists(file)) return false;
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(File.ReadAllBytes(file)));
+            if (_headerHashes.TryGetValue(hash, out var owner)) return owner != appId;
+            _headerHashes[hash] = appId;
+            return false;
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>
+    /// The picture is the one the Steam store page shows for the game (its header), asked from the game's store data and kept.
+    /// While that address is being asked, the small picture the list already has is shown, so the card is never empty.
+    /// Reserves: the address Steam gives for the list, the real address from the item data, and the usual file names.
+    /// </summary>
+    private async Task FillStoreImageAsync(Image target, string appId, string? first, int width, Task<Dictionary<string, string>>? assets = null, string? alt = null)
+    {
+        width = Math.Min(width, 640);
+        var small = alt ?? first;
+        if (!SteamStore.HasHeaderUrl(appId) && small is not null && await FetchPictureAsync(small, width) is { } quick) target.Source = quick;
+
+        if (await SteamStore.HeaderUrlAsync(LibraryService.Web, appId) is { } header && await FetchPictureAsync(header, width) is { } sharp)
+        { target.Source = sharp; return; }
+        if (target.Source is not null) return;
+
+        string? real = null;
+        if (assets is not null)
+        {
+            try { if ((await assets).TryGetValue(appId, out var url)) real = url; }
+            catch (Exception) { }
+        }
+        foreach (var url in new[] { first, alt, real, SteamStore.HeaderUrl(appId), SteamStore.CapsuleUrl(appId), SteamStore.AkamaiHeaderUrl(appId) })
+            if (url is not null && await FetchPictureAsync(url, width) is { } image) { target.Source = image; return; }
     }
 
     private void OpenSteamStorePage(string appId)
@@ -153,7 +227,7 @@ public partial class MainWindow
         var button = new Button { Style = (Style)FindResource("StoreCard"), Content = stack, Margin = new Thickness(0, 0, 18, 12) };
         System.Windows.Automation.AutomationProperties.SetName(button, item.Name);
         button.Click += (_, _) => OpenSteamStorePage(item.AppId);
-        _ = FillStoreImageAsync(image, item.AppId, item.ImageUrl, (int)Math.Min(width * 1.5, 900));
+        _ = FillStoreImageAsync(image, item.AppId, item.ImageUrl, (int)width, _assets, item.AltImage);
         return button;
     }
 
@@ -190,10 +264,18 @@ public partial class MainWindow
         {
             if (tab == "Wish")
             {
-                StoreContent.Children.Clear();
-                StoreContent.Children.Add(StoreNote("Carregando…"));
-                var wish = await BuildWishlistAsync(cts.Token);
-                if (!cts.IsCancellationRequested) SetStoreContent(wish);
+                // The wishlist of the last visit (or of the start-up prefetch) opens at once; the new one replaces it only if it changed.
+                var seen = _wishCache?.Items ?? SteamStore.LoadWishlistCached();
+                if (seen is { Count: > 0 }) SetStoreContent(WishCards(seen));
+                else
+                {
+                    StoreContent.Children.Clear();
+                    StoreContent.Children.Add(StoreNote("Carregando…"));
+                }
+                var wish = await LoadWishlistAsync(cts.Token);
+                if (cts.IsCancellationRequested) return;
+                if (wish.Items is null || wish.Items.Count == 0) SetStoreContent(new List<UIElement> { StoreNote(wish.Problem ?? "Sua lista de desejos da Steam está vazia.") });
+                else if (seen is null || WishSignature(seen) != WishSignature(wish.Items)) SetStoreContent(WishCards(wish.Items));
                 return;
             }
 
@@ -211,12 +293,13 @@ public partial class MainWindow
             if (_featuredCache is { } c && DateTime.UtcNow - c.At < TimeSpan.FromMinutes(10)) return;
             var fresh = await SteamStore.FetchFeaturedAsync(LibraryService.Web, cts.Token);
             if (cts.IsCancellationRequested) return;
-            if (fresh.Highlights.Count + fresh.Specials.Count + fresh.TopSellers.Count == 0)
+            if (fresh.Highlights.Count + fresh.Specials.Count + fresh.TopSellers.Count + (fresh.Popular?.Count ?? 0) == 0)
             {
                 if (shown is null) SetStoreContent(new List<UIElement> { StoreNote("A loja da Steam não respondeu agora. Verifique a internet e tente de novo mais tarde.") });
                 return;
             }
             _featuredCache = (DateTime.UtcNow, fresh);
+            _ = CleanStoreCacheAsync();
             if (shown is null || FeaturedSignature(shown) != FeaturedSignature(fresh)) SetStoreContent(Build(fresh));
         }
         catch (Exception ex) when (!cts.IsCancellationRequested)
@@ -228,7 +311,7 @@ public partial class MainWindow
     }
 
     private static string FeaturedSignature(SteamStore.Featured d) =>
-        string.Join(",", d.Highlights.Concat(d.Specials).Concat(d.TopSellers).Concat(d.NewReleases).Concat(d.ComingSoon).Select(i => i.AppId + i.Discount));
+        string.Join(",", d.Highlights.Concat(d.Specials).Concat(d.TopSellers).Concat(d.NewReleases).Concat(d.ComingSoon).Concat(d.Popular ?? new()).Concat(d.Discounts ?? new()).Select(i => i.AppId + i.Discount + i.ImageUrl));
 
     /// <summary>Loads the store in the background when the launcher opens, so the page is ready when it is visited.</summary>
     private async Task PrefetchStoreAsync()
@@ -236,7 +319,30 @@ public partial class MainWindow
         try
         {
             var data = await SteamStore.FetchFeaturedAsync(LibraryService.Web, CancellationToken.None);
-            if (data.Highlights.Count + data.Specials.Count + data.TopSellers.Count > 0) _featuredCache = (DateTime.UtcNow, data);
+            if (data.Highlights.Count + data.Specials.Count + data.TopSellers.Count + (data.Popular?.Count ?? 0) > 0) _featuredCache = (DateTime.UtcNow, data);
+            // warm the picture cache with the first cards of Navegar and Ofertas, so the pages open with the pictures already there
+            var firstCards = (data.Popular ?? new()).Take(12).Concat((data.Discounts ?? new()).Take(12));
+            await Task.WhenAll(firstCards.Select(async i =>
+            {
+                if (await SteamStore.HeaderUrlAsync(LibraryService.Web, i.AppId) is { } header) await FetchPictureAsync(header, 550);
+            }));
+            SteamStore.SaveHeaders();
+        }
+        catch (Exception) { }
+        await PrefetchWishlistAsync();
+        await PrefetchFriendsAsync();
+    }
+
+    /// <summary>Warms the friends page in the background (list, activity and avatars), so it opens ready.</summary>
+    private async Task PrefetchFriendsAsync()
+    {
+        try
+        {
+            for (var wait = 0; wait < 20 && _profile.SteamId is null; wait++) await Task.Delay(500);
+            if (FriendsProblem() is not null) return;
+            var friends = await GetFriendListAsync(CancellationToken.None);
+            await Task.WhenAll(friends.Where(f => f.PersonaState != 0).Take(30).Select(f => FetchPictureAsync(f.Avatar, 80)));
+            await GetActivityAsync(friends, CancellationToken.None);
         }
         catch (Exception) { }
     }
@@ -244,6 +350,15 @@ public partial class MainWindow
     private List<UIElement> BuildBrowse(SteamStore.Featured data)
     {
         var items = new List<UIElement>();
+        PrepareAssets(data.Highlights.Concat(data.Specials).Concat(data.TopSellers).Concat(data.NewReleases).Concat(data.ComingSoon).Concat(data.Popular ?? new()).Select(i => i.AppId));
+        if (data.Popular is { Count: > 0 } popular)
+        {
+            // Popular new releases (store.steampowered.com/search/?filter=popularnew&sort_by=Released_DESC)
+            items.Add(StoreSection("Lançamentos populares"));
+            items.Add(CardGrid(popular.Take(3), 3, withHeadline: true));
+            if (popular.Count > 3) items.Add(CardGrid(popular.Skip(3).Take(24), 4));
+            return items;
+        }
         var highlights = data.Highlights.Count > 0 ? data.Highlights : data.Specials.Take(3).ToList();
 
         var shown = new HashSet<string>();
@@ -268,9 +383,45 @@ public partial class MainWindow
         return items;
     }
 
+    private const string EventsUrl = "https://store.steampowered.com/specials/?snr=1_12_230_";
+
+    /// <summary>A wide card that opens the Steam sales and events page (in the Steam client when it is installed).</summary>
+    private Button MakeEventsCard()
+    {
+        var width = StoreWidth(StorePage) - 36;
+        var stack = new StackPanel { Width = width - 10, Background = (Brush)FindResource("Surface") };
+        stack.Children.Add(new TextBlock { Text = "Eventos e promoções da Steam", FontSize = 28, FontWeight = FontWeights.Bold, Margin = new Thickness(30, 22, 30, 0) });
+        stack.Children.Add(new TextBlock { Text = "Festivais, liquidações e eventos do momento. Abre na Steam.", FontSize = 20, Foreground = (Brush)FindResource("TextMuted"), Margin = new Thickness(30, 6, 30, 22) });
+        var button = new Button { Style = (Style)FindResource("StoreCard"), Content = stack, Margin = new Thickness(0, 14, 18, 12), HorizontalAlignment = HorizontalAlignment.Left };
+        System.Windows.Automation.AutomationProperties.SetName(button, "Eventos e promoções da Steam");
+        button.Click += (_, _) =>
+        {
+            try
+            {
+                var uri = _library.SteamPath is not null ? "steam://openurl/" + EventsUrl : EventsUrl;
+                Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true })?.Dispose();
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                Say("Não consegui abrir a página da Steam.");
+            }
+        };
+        return button;
+    }
+
     private List<UIElement> BuildDeals(SteamStore.Featured data)
     {
         var items = new List<UIElement>();
+        PrepareAssets(data.Specials.Concat(data.TopSellers).Concat(data.NewReleases).Concat(data.Discounts ?? new()).Select(i => i.AppId));
+        if (data.Discounts is { Count: > 0 } discounts)
+        {
+            // Games on sale (store.steampowered.com/search/?specials=1) and the Steam events page
+            items.Add(MakeEventsCard());
+            items.Add(StoreSection("Descontos"));
+            items.Add(CardGrid(discounts.Take(3), 3));
+            if (discounts.Count > 3) items.Add(CardGrid(discounts.Skip(3).Take(24), 4));
+            return items;
+        }
         if (data.Specials.Count == 0)
             return new List<UIElement> { StoreNote("Nenhuma oferta carregada agora. Tente de novo em instantes.") };
 
@@ -296,24 +447,26 @@ public partial class MainWindow
         return items;
     }
 
-    private async Task<List<UIElement>> BuildWishlistAsync(CancellationToken ct)
+    private static string WishSignature(List<SteamStore.StoreItem> list) => string.Join(",", list.Select(i => i.AppId + i.Discount + i.Final));
+
+    /// <summary>The wishlist: from memory when it is recent, otherwise from Steam (and then kept on disk).</summary>
+    private async Task<(List<SteamStore.StoreItem>? Items, string? Problem)> LoadWishlistAsync(CancellationToken ct)
     {
+        if (_wishCache is { } c && DateTime.UtcNow - c.At < TimeSpan.FromMinutes(5)) return (c.Items, null);
         if (_profile.SteamId is not { } id)
-            return new List<UIElement> { StoreNote("Não encontrei a sua conta da Steam. Entre na Steam neste PC e abra o launcher de novo.") };
+            return (null, "Não encontrei a sua conta da Steam. Entre na Steam neste PC e abra o launcher de novo.");
 
-        List<SteamStore.StoreItem>? list;
-        if (_wishCache is { } c && DateTime.UtcNow - c.At < TimeSpan.FromMinutes(5)) list = c.Items;
-        else
-        {
-            list = await SteamStore.FetchWishlistAsync(LibraryService.Web, id, ct);
-            if (list is not null) _wishCache = (DateTime.UtcNow, list);
-        }
-
+        var list = await SteamStore.FetchWishlistAsync(LibraryService.Web, id, ct);
         if (list is null)
-            return new List<UIElement> { StoreNote("A Steam recusou o pedido. Deixe a sua lista de desejos pública (Steam > Perfil > Privacidade) e tente de novo.") };
-        if (list.Count == 0)
-            return new List<UIElement> { StoreNote("Sua lista de desejos da Steam está vazia.") };
+            return (null, "A Steam recusou o pedido. Deixe a sua lista de desejos pública (Steam > Perfil > Privacidade) e tente de novo.");
+        _wishCache = (DateTime.UtcNow, list);
+        if (list.Count > 0) SteamStore.SaveWishlistCached(list);
+        return (list, null);
+    }
 
+    private List<UIElement> WishCards(List<SteamStore.StoreItem> list)
+    {
+        _assets = null; // the wishlist already carries its own picture addresses
         return new List<UIElement>
         {
             new TextBlock { Text = list.Count == 1 ? "1 item" : $"{list.Count} itens", FontSize = 22, Foreground = (Brush)FindResource("TextMuted"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) },
@@ -321,34 +474,59 @@ public partial class MainWindow
         };
     }
 
-    // ---- Amigos page -----------------------------------------------------------------------------------------------
-
-    private async Task<FriendsSnapshot> GetFriendsAsync(CancellationToken ct)
+    /// <summary>At start-up: fetches the wishlist and the first pictures in the background, so the tab opens ready.</summary>
+    private async Task PrefetchWishlistAsync()
     {
-        if (_friendsCache is { } cached && DateTime.UtcNow - cached.At < TimeSpan.FromMinutes(5)) return cached.Data;
-
-        var key = App.Settings.SteamWebApiKey;
-        var id = _profile.SteamId;
-        var empty = new List<SteamStore.FriendData>();
-        var none = new List<SteamStore.ActivityData>();
-        if (string.IsNullOrWhiteSpace(key)) return new FriendsSnapshot(empty, none, "nokey");
-        if (id is null) return new FriendsSnapshot(empty, none, "noid");
-
         try
         {
-            var friends = await SteamStore.FetchFriendsAsync(LibraryService.Web, key, id, ct);
-            var recent = friends.OrderByDescending(f => f.GameId is not null ? long.MaxValue : f.LastLogoff).Take(20).ToList();
-            var activity = await SteamStore.FetchActivityAsync(LibraryService.Web, key, recent, ct);
-            var data = new FriendsSnapshot(friends, activity, null);
-            _friendsCache = (DateTime.UtcNow, data);
-            return data;
+            for (var wait = 0; wait < 20 && _profile.SteamId is null; wait++) await Task.Delay(500); // the profile loads a moment after start-up
+            var (items, _) = await LoadWishlistAsync(CancellationToken.None);
+            if (items is null) return;
+            await Task.WhenAll(items.Take(16).Select(async i =>
+            {
+                if (await SteamStore.HeaderUrlAsync(LibraryService.Web, i.AppId) is { } header) await FetchPictureAsync(header, 550);
+            }));
+            SteamStore.SaveHeaders();
         }
-        catch (UnauthorizedAccessException) { return new FriendsSnapshot(empty, none, "private"); }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            if (ct.IsCancellationRequested) throw;
-            return new FriendsSnapshot(empty, none, "offline");
-        }
+        catch (Exception) { }
+    }
+
+    // ---- Amigos page -----------------------------------------------------------------------------------------------
+
+    // Friends are shown in steps so the page is never empty for long: the last visit (disk) at once, then the fresh list of friends,
+    // and the activity (the slow part: one request per friend) fills in afterwards without rebuilding the page.
+    private List<SteamStore.FriendData>? _friendList;
+    private DateTime _friendListAt;
+    private List<SteamStore.ActivityData>? _activityList;
+    private DateTime _activityAt;
+    private string _friendsShown = "";
+    private StackPanel? _activityHost;
+
+    private string? FriendsProblem() =>
+        string.IsNullOrWhiteSpace(App.Settings.SteamWebApiKey) ? "nokey" : _profile.SteamId is null ? "noid" : null;
+
+    private static string FriendsSignature(IEnumerable<SteamStore.FriendData> friends) =>
+        string.Join("|", friends.Where(f => f.PersonaState != 0).Select(f => f.SteamId + ":" + f.PersonaState + ":" + f.GameId));
+
+    /// <summary>The fresh list of friends (kept 2 minutes). Throws like the web request does.</summary>
+    private async Task<List<SteamStore.FriendData>> GetFriendListAsync(CancellationToken ct)
+    {
+        if (_friendList is not null && DateTime.UtcNow - _friendListAt < TimeSpan.FromMinutes(2)) return _friendList;
+        var friends = await SteamStore.FetchFriendsAsync(LibraryService.Web, App.Settings.SteamWebApiKey ?? "", _profile.SteamId!, ct);
+        _friendList = friends;
+        _friendListAt = DateTime.UtcNow;
+        return friends;
+    }
+
+    private async Task<List<SteamStore.ActivityData>> GetActivityAsync(List<SteamStore.FriendData> friends, CancellationToken ct)
+    {
+        if (_activityList is not null && DateTime.UtcNow - _activityAt < TimeSpan.FromMinutes(10)) return _activityList;
+        var recent = friends.OrderByDescending(f => f.GameId is not null ? long.MaxValue : f.LastLogoff).Take(14).ToList();
+        var activity = await SteamStore.FetchActivityAsync(LibraryService.Web, App.Settings.SteamWebApiKey ?? "", recent, ct);
+        _activityList = activity;
+        _activityAt = DateTime.UtcNow;
+        SteamStore.SaveFriendsCached(new SteamStore.FriendsDisk(friends, activity));
+        return activity;
     }
 
     private static string FriendsProblemText(string problem) => problem switch
@@ -363,37 +541,85 @@ public partial class MainWindow
     {
         _friendsCts?.Cancel();
         var cts = _friendsCts = new CancellationTokenSource();
+        var ct = cts.Token;
         FriendsScroll.ScrollToVerticalOffset(0);
-        FriendsContent.Children.Clear();
-        FriendsContent.Children.Add(StoreNote("Carregando…"));
 
-        List<UIElement> items;
-        try { items = await BuildFriendsAsync(cts.Token); }
-        catch (Exception ex) when (ex is OperationCanceledException or TaskCanceledException) { return; }
-        if (cts.IsCancellationRequested) return;
-        FriendsContent.Children.Clear();
-        foreach (var item in items) FriendsContent.Children.Add(item);
+        if (FriendsProblem() is { } problem) { ShowFriendsItems(FriendsProblemItems(problem)); _friendsShown = ""; return; }
+
+        // 1) something to look at right away: this session's list, or the one saved on the last visit
+        var disk = _friendList is null ? SteamStore.LoadFriendsCached() : null;
+        var first = _friendList ?? disk?.Friends;
+        var activity = _activityList ?? disk?.Activity;
+        if (first is not null) RenderFriends(first, activity);
+        else { FriendsContent.Children.Clear(); FriendsContent.Children.Add(StoreNote("Carregando…")); _friendsShown = ""; }
+
+        try
+        {
+            // 2) the fresh list of friends (one or two requests), shown as soon as it arrives
+            var fresh = await GetFriendListAsync(ct);
+            if (ct.IsCancellationRequested) return;
+            if (_friendsShown != FriendsSignature(fresh) || _activityHost is null) RenderFriends(fresh, activity);
+
+            // 3) the activity (slow) fills the left column when it is ready
+            if (_activityList is null || DateTime.UtcNow - _activityAt >= TimeSpan.FromMinutes(10))
+            {
+                var loaded = await GetActivityAsync(fresh, ct);
+                if (ct.IsCancellationRequested) return;
+                activity = loaded;
+            }
+            else activity = _activityList;
+            if (_activityHost is not null) FillActivity(_activityHost, activity);
+        }
+        catch (UnauthorizedAccessException) { if (!ct.IsCancellationRequested) { ShowFriendsItems(FriendsProblemItems("private")); _friendsShown = ""; } }
+        catch (Exception ex) when (ex is OperationCanceledException or TaskCanceledException or HttpRequestException)
+        {
+            if (ct.IsCancellationRequested) return;
+            if (first is null) { ShowFriendsItems(FriendsProblemItems("offline")); _friendsShown = ""; }
+        }
     }
 
-    private async Task<List<UIElement>> BuildFriendsAsync(CancellationToken ct)
+    private void ShowFriendsItems(List<UIElement> items)
     {
-        var snapshot = await GetFriendsAsync(ct);
-        var items = new List<UIElement>();
-        if (snapshot.Problem is not null)
-        {
-            items.Add(StoreNote(FriendsProblemText(snapshot.Problem)));
-            if (snapshot.Problem is "nokey" or "private")
-            {
-                var open = new Button { Style = (Style)FindResource("ToolButton"), Content = "Abrir configurações", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 18, 0, 0) };
-                open.Click += (_, _) => OpenSettings();
-                items.Add(open);
-            }
-            return items;
-        }
+        var hadFocus = FriendsContent.IsKeyboardFocusWithin;
+        FriendsContent.Children.Clear();
+        foreach (var item in items) FriendsContent.Children.Add(item);
+        if (hadFocus) RefocusSoon();
+    }
 
+    private List<UIElement> FriendsProblemItems(string problem)
+    {
+        _activityHost = null;
+        var items = new List<UIElement> { StoreNote(FriendsProblemText(problem)) };
+        if (problem is "nokey" or "private")
+        {
+            var open = new Button { Style = (Style)FindResource("ToolButton"), Content = "Abrir configurações", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 18, 0, 0) };
+            open.Click += (_, _) => OpenSettings();
+            items.Add(open);
+        }
+        return items;
+    }
+
+    private void RenderFriends(List<SteamStore.FriendData> friends, List<SteamStore.ActivityData>? activity)
+    {
+        _friendsShown = FriendsSignature(friends);
+        ShowFriendsItems(BuildFriends(friends, activity));
+    }
+
+    private void FillActivity(StackPanel host, List<SteamStore.ActivityData> activity)
+    {
+        host.Children.Clear();
+        if (activity.Count == 0)
+            host.Children.Add(StoreNote("Seus amigos não jogaram nada nas últimas duas semanas (ou os perfis deles são privados)."));
+        else
+            foreach (var a in activity.Take(12)) host.Children.Add(MakeActivityRow(a));
+    }
+
+    private List<UIElement> BuildFriends(List<SteamStore.FriendData> friends, List<SteamStore.ActivityData>? activity)
+    {
+        var items = new List<UIElement>();
         var libraryIds = new HashSet<string>(_all.Select(c => c.Game).Where(g => g.Source == "Steam").Select(g => g.Id));
-        var playing = snapshot.Friends.Where(f => f.GameId is not null && f.GameName is not null).ToList();
-        var online = snapshot.Friends.Where(f => f.PersonaState != 0 && SteamFriends.ChatUrl(f.SteamId) is not null)
+        var playing = friends.Where(f => f.GameId is not null && f.GameName is not null).ToList();
+        var online = friends.Where(f => f.PersonaState != 0 && SteamFriends.ChatUrl(f.SteamId) is not null)
             .OrderByDescending(f => f.GameId is not null).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).Take(30).ToList();
 
         // Two columns that fill the screen: what is being played and the activity on the left, who is online on the right.
@@ -413,14 +639,11 @@ public partial class MainWindow
         }
 
         left.Children.Add(StoreSection("Atividade · últimas 2 semanas"));
-        if (snapshot.Activity.Count == 0)
-            left.Children.Add(StoreNote("Seus amigos não jogaram nada nas últimas duas semanas (ou os perfis deles são privados)."));
-        else
-        {
-            var list = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
-            foreach (var a in snapshot.Activity.Take(12)) list.Children.Add(MakeActivityRow(a));
-            left.Children.Add(list);
-        }
+        var host = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+        if (activity is null) host.Children.Add(StoreNote("Carregando atividade…"));
+        else FillActivity(host, activity);
+        _activityHost = host;
+        left.Children.Add(host);
         layout.Children.Add(left);
 
         var right = new StackPanel();
@@ -494,12 +717,7 @@ public partial class MainWindow
         var button = new Button { Style = (Style)FindResource("ListRow"), Content = row, Height = 84, HorizontalAlignment = HorizontalAlignment.Stretch };
         System.Windows.Automation.AutomationProperties.SetName(button, friend.Name);
         var chat = SteamFriends.ChatUrl(friend.SteamId);
-        button.Click += (_, _) =>
-        {
-            if (chat is null) return;
-            try { Process.Start(new ProcessStartInfo(chat) { UseShellExecute = true })?.Dispose(); }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Say("Não consegui abrir a Steam."); }
-        };
+        button.Click += (_, _) => { if (chat is not null) _ = OpenFriendChatAsync(chat, friend.Name); };
         return button;
     }
 

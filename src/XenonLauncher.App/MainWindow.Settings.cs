@@ -47,6 +47,29 @@ public partial class MainWindow
         Root.LayoutTransform = scale == 1 ? Transform.Identity : new ScaleTransform(scale, scale);
     }
 
+    /// <summary>Makes the library tiles share the row exactly (no empty strip on the right, on any screen width).</summary>
+    private void FitTiles()
+    {
+        if (LibraryGrid.Parent is not FrameworkElement host || host.ActualWidth < 400) return;
+        var rowWidth = host.ActualWidth + 16; // the tile panels have a -16 right margin that absorbs the last gap
+        LibraryGrid.Resources["TileSize"] = FitSize(rowWidth, 280);
+        AppsPanel.Resources["AppSize"] = FitSize(rowWidth, 260);
+    }
+
+    private static double FitSize(double rowWidth, double wanted)
+    {
+        var columns = Math.Max(2, (int)Math.Round(rowWidth / (wanted + 16)));
+        return Math.Floor(rowWidth / columns - 16.5);
+    }
+
+    /// <summary>After a game that changed the resolution closes, the maximized window can stay misplaced (a white strip at the top): maximize it again.</summary>
+    private void RefreshWindowBounds()
+    {
+        if (WindowState != WindowState.Maximized) return;
+        WindowState = WindowState.Normal;
+        WindowState = WindowState.Maximized;
+    }
+
     /// <summary>Mouse locked: no cursor over the launcher and no reaction to clicks or hovering.</summary>
     private void ApplyMouseMode()
     {

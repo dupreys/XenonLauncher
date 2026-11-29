@@ -107,12 +107,19 @@ public partial class MainWindow
         ProfilePanel.Visibility = name == "Profile" ? Visibility.Visible : Visibility.Collapsed;
         PowerPanel.Visibility = name == "Power" ? Visibility.Visible : Visibility.Collapsed;
         DownloadsPanel.Visibility = name == "Downloads" ? Visibility.Visible : Visibility.Collapsed;
+        AudioPanel.Visibility = name == "Audio" ? Visibility.Visible : Visibility.Collapsed;
+        NetworkPanel.Visibility = name == "Network" ? Visibility.Visible : Visibility.Collapsed;
+        FrameworkElement opened = name switch { "Notes" => NotifPanel, "Profile" => ProfilePanel, "Power" => PowerPanel, "Audio" => AudioPanel, "Network" => NetworkPanel, _ => DownloadsPanel };
+        Motion.Enter(opened, 16, 240);
+        Motion.Fade(TopDim, 200);
         _powerArmed = null;
         PowerRestartText.Text = "Reiniciar";
         PowerShutdownText.Text = "Desligar";
         UpdatePageEnabled();
         if (name == "Notes") BuildNotes();
         else if (name == "Downloads") { _dlSignature = ""; UpdateDownloadsUi(); }
+        else if (name == "Audio") RefreshAudio();
+        else if (name == "Network") _ = RefreshNetworkAsync();
         else if (name == "Profile")
         {
             StatGames.Text = _all.Count.ToString();
@@ -124,6 +131,8 @@ public partial class MainWindow
             if (name == "Profile") ProfileFirst.Focus();
             else if (name == "Power") PowerFirst.Focus();
             else if (name == "Downloads") FocusDownloads();
+            else if (name == "Audio") VolumeRow.Focus();
+            else if (name == "Network") FocusNetwork();
             else FocusNotes();
         }), DispatcherPriority.Loaded);
     }
@@ -138,7 +147,7 @@ public partial class MainWindow
         if (!restoreFocus) return;
         if (was == "Power") { if (_detail is not null) DetailPlay.Focus(); else FocusContent(); }
         else if (was == "Downloads" && DownloadButton.Visibility == Visibility.Visible) DownloadButton.Focus();
-        else (was == "Notes" ? (UIElement)BellButton : ProfileButton).Focus();
+        else (was == "Notes" ? (UIElement)BellButton : was == "Audio" ? AudioButton : was == "Network" ? NetworkButton : ProfileButton).Focus();
     }
 
     // ---- Notifications ------------------------------------------------------------------------------

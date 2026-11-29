@@ -23,6 +23,13 @@ internal static class Motion
         catch { /* an animation must never break the screen */ }
     }
 
+    /// <summary>Plain fade-in (dim behind a panel).</summary>
+    public static void Fade(UIElement element, int milliseconds = 200)
+    {
+        try { element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(milliseconds)) { EasingFunction = Ease }); }
+        catch { }
+    }
+
     /// <summary>The page opens with a very small zoom, centred (details of a game).</summary>
     public static void Pop(FrameworkElement element, int milliseconds = 220)
     {

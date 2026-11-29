@@ -42,10 +42,31 @@ public partial class MainWindow : Window
         InitializeComponent();
         // The grid scrolls itself with room around the focused tile (the default scroll puts it flush against the edge and its zoom gets cut).
         LibraryGrid.RequestBringIntoView += (_, e) => e.Handled = true;
+        PadBringIntoView(StoreContent);
+        PadBringIntoView(FriendsContent);
         AppsPanel.RequestBringIntoView += (_, e) => e.Handled = true;
         _clock.Tick += (_, _) => UpdateClock();
         _hintTimer.Tick += (_, _) => { _hintTimer.Stop(); ShowHints(); };
         _pad.ButtonPressed += OnPad;
+    }
+
+    /// <summary>When a card is scrolled into view, also bring the space around it, so the zoomed focus ring is not cut by the edge.</summary>
+    private static void PadBringIntoView(FrameworkElement host)
+    {
+        var busy = false;
+        host.RequestBringIntoView += (_, e) =>
+        {
+            if (busy || e.TargetObject is not FrameworkElement target || target == host) return;
+            e.Handled = true;
+            busy = true;
+            try
+            {
+                // a card in the first rows: go back to the very top so the heading above it shows again
+                if (host.Parent is ScrollViewer scroll && target.TranslatePoint(new Point(0, 0), host).Y < 220) { scroll.ScrollToTop(); return; }
+                target.BringIntoView(new Rect(-20, -20, target.ActualWidth + 40, target.ActualHeight + 40));
+            }
+            finally { busy = false; }
+        };
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -54,6 +75,8 @@ public partial class MainWindow : Window
         ApplyLook();
         SizeChanged += (_, _) => ApplyScale();
         ApplyScale();
+        if (LibraryGrid.Parent is FrameworkElement tileHost) tileHost.SizeChanged += (_, _) => FitTiles();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         ShowHints();
         _clock.Start();
         _pad.Start();
@@ -63,12 +86,17 @@ public partial class MainWindow : Window
         StartDownloadWatch();
         InitRunWatch();
         _ = PrefetchStoreAsync();
+        StartCacheCleanup();
         InitSearch();
         await RefreshAsync();
     }
 
+    private void OnDisplayChanged(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(new Action(() => { RefreshWindowBounds(); ApplyScale(); }), DispatcherPriority.Background);
+
     private void OnClosed(object? sender, EventArgs e)
     {
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         _clock.Stop();
         _pad.Dispose();
     }
@@ -601,6 +629,7 @@ public partial class MainWindow : Window
 
     private void OnPad(GamepadButton button)
     {
+        if (_chatKeyboard is { } chatKeyboard) { Dispatcher.BeginInvoke(new Action(() => chatKeyboard.Handle(button))); return; } // the Steam chat is in front
         if (!IsActive) return; // a game in front keeps its own controller input
         Dispatcher.BeginInvoke(new Action(() =>
         {
@@ -657,6 +686,12 @@ public partial class MainWindow : Window
         if (Keyboard.FocusedElement is not FrameworkElement { IsVisible: true, IsEnabled: true, IsLoaded: true }) { FocusContent(); return; }
         var before = Keyboard.FocusedElement;
         if (TryMoveInSearch(direction)) { Sfx.Play("move"); return; }
+        if (_panel == "Audio" && ReferenceEquals(before, VolumeRow) && direction is FocusNavigationDirection.Left or FocusNavigationDirection.Right)
+        {
+            AdjustVolume(direction == FocusNavigationDirection.Right ? 0.05f : -0.05f);
+            Sfx.Play("move");
+            return;
+        }
         if (before is UIElement current) current.MoveFocus(new TraversalRequest(direction));
         else FocusContent();
         if (!ReferenceEquals(before, Keyboard.FocusedElement)) Sfx.Play("move");
