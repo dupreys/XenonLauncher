@@ -262,6 +262,13 @@ public partial class MainWindow
 
     private void BuildInterface()
     {
+        if (ModeSwitch.Available)
+            AddRow("Iniciar no modo", "Como o XenonLauncher abre: em tela cheia, feito para o controle, ou no modo desktop, em janela com listas (F11 alterna na hora).", Text(Cfg.StartMode == "Desktop" ? "Desktop" : "Tela cheia"), () =>
+            {
+                Cfg.StartMode = Cfg.StartMode == "Desktop" ? "Fullscreen" : "Desktop";
+                App.Store.Save(Cfg);
+                Rebuild(_rowIndex);
+            });
         Toggle("Mostrar o relógio", "Horário no canto superior direito.", () => Cfg.ShowClock, v => Cfg.ShowClock = v, ApplyLook);
         Toggle("Mostrar jogos não instalados", "Nas abas Steam, Epic e GOG da Biblioteca, mostra também os jogos da conta que ainda não estão neste computador.", () => Cfg.ShowNotInstalled, v => Cfg.ShowNotInstalled = v, () => _ = RefreshNotInstalledAsync());
         Toggle("Mostrar as dicas dos botões", "Os botões do controle no canto inferior direito.", () => Cfg.ShowHints, v => Cfg.ShowHints = v, ShowHints);

@@ -525,6 +525,9 @@
                     <Button Style="{StaticResource GameRow}" Tag="Shutdown" Click="OnPowerAction">
                         <StackPanel Orientation="Horizontal" Margin="10,10"><TextBlock Text="&#xE7E8;" Style="{StaticResource Icon}" FontSize="28" Width="44"/><TextBlock x:Name="PowerShutdownText" Text="Desligar" FontSize="26"/></StackPanel>
                     </Button>
+                    <Button x:Name="DesktopModeButton" Style="{StaticResource GameRow}" Tag="Desktop" Click="OnPowerAction">
+                        <StackPanel Orientation="Horizontal" Margin="10,10"><TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="28" Width="44"/><TextBlock Text="Modo desktop" FontSize="24"/></StackPanel>
+                    </Button>
                     <Rectangle Height="1" Fill="#3A4145" Margin="12,8"/>
                     <Button Style="{StaticResource GameRow}" Tag="Exit" Click="OnPowerAction">
                         <StackPanel Orientation="Horizontal" Margin="10,10"><TextBlock Text="&#xE711;" Style="{StaticResource Icon}" FontSize="28" Width="44"/><TextBlock Text="Sair do launcher" FontSize="26"/></StackPanel>

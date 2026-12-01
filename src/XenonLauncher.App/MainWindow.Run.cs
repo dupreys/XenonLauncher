@@ -116,7 +116,7 @@ public partial class MainWindow
 
     // ---- Finding the game's processes ---------------------------------------------------------------------------------
 
-    private static List<Process> FindProcesses(string folder)
+    internal static List<Process> FindProcesses(string folder)
     {
         var result = new List<Process>();
         var self = Environment.ProcessId;

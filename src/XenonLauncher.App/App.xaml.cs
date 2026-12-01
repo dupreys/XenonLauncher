@@ -10,8 +10,34 @@ public partial class App : Application
 
     public static AppSettings Settings { get; private set; } = new();
 
+    /// <summary>True when the launcher is really closing (quit from the tray, Windows shutting down): the desktop window then no longer hides in the tray.</summary>
+    public static bool Exiting { get; set; }
+
+    private static Mutex? _instance;
+    private static EventWaitHandle? _showSignal;
+
     protected override void OnStartup(StartupEventArgs e)
     {
+        // One launcher at a time: opening it again brings the running one to the front (it may be hidden in the tray).
+        // The Xbox full-screen experience always gets its own start.
+        if (!XboxMode.Active)
+        {
+            _instance = new Mutex(true, "XenonLauncher.SingleInstance", out var first);
+            if (!first)
+            {
+                try { EventWaitHandle.OpenExisting("XenonLauncher.Show").Set(); } catch (Exception) { }
+                Shutdown();
+                return;
+            }
+            _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "XenonLauncher.Show");
+            var waiter = new Thread(() =>
+            {
+                while (_showSignal.WaitOne()) Dispatcher.BeginInvoke(new Action(ShowRunningWindow));
+            }) { IsBackground = true };
+            waiter.Start();
+        }
+        SessionEnding += (_, _) => Exiting = true;
+
         Settings = Store.Load();
         XenonLauncher.Core.Loc.Set("pt-BR");
 
@@ -26,11 +52,25 @@ public partial class App : Application
         EventManager.RegisterClassHandler(typeof(System.Windows.Controls.Button), System.Windows.Input.Mouse.MouseEnterEvent, new System.Windows.Input.MouseEventHandler(OnHoverFocus));
         EventManager.RegisterClassHandler(typeof(System.Windows.Controls.Primitives.ToggleButton), System.Windows.Input.Mouse.MouseEnterEvent, new System.Windows.Input.MouseEventHandler(OnHoverFocus));
         base.OnStartup(e);
+
+        // The window of the chosen mode (Settings > Sistema > Iniciar no modo); the Xbox full-screen experience always uses the full-screen mode.
+        var window = ModeSwitch.Create(Settings.StartMode);
+        MainWindow = window;
+        // Started by Windows in desktop mode: stay in the tray instead of opening the window.
+        var byWindows = Environment.GetCommandLineArgs().Skip(1).Any(a => a.Equals("--startup", StringComparison.OrdinalIgnoreCase));
+        if (byWindows && window is DesktopWindow desktop && Settings.TrayOnClose && Settings.StartInTray) desktop.StartInTray();
+        else window.Show();
+    }
+
+    private static void ShowRunningWindow()
+    {
+        if (Current.MainWindow is DesktopWindow desktop) desktop.ShowFromTray();
+        else if (Current.MainWindow is { } window) { window.Show(); window.Activate(); }
     }
 
     private static void OnHoverFocus(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (sender is UIElement { IsEnabled: true, Focusable: true, IsVisible: true } element && Current.MainWindow is { IsActive: true })
+        if (sender is UIElement { IsEnabled: true, Focusable: true, IsVisible: true } element && Current.MainWindow is MainWindow { IsActive: true })
             element.Focus();
     }
 }

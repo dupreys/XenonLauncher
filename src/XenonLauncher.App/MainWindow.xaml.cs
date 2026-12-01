@@ -568,6 +568,7 @@ public partial class MainWindow : Window
             case Key.F: ToggleFavorite(); e.Handled = true; break;
             case Key.P: PlayFocused(); e.Handled = true; break;
             case Key.F9: TogglePanel("Power"); e.Handled = true; break;
+            case Key.F11: ModeSwitch.To("Desktop", this); e.Handled = true; break;
             case Key.Down when TryMoveInSearch(FocusNavigationDirection.Down): e.Handled = true; break;
             case Key.Up when TryMoveInSearch(FocusNavigationDirection.Up): e.Handled = true; break;
             case Key.PageUp: StepTab(-1); e.Handled = true; break;

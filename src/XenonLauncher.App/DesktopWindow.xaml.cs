@@ -1,0 +1,647 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using XenonLauncher.Core;
+using XenonLauncher.Core.Manual;
+
+namespace XenonLauncher.App;
+
+/// <summary>
+/// Desktop mode: the same library as the full-screen mode, as lists in a window that looks like File Explorer on Windows 11
+/// (navigation pane on the left, list in the middle, details pane on the right).
+/// </summary>
+public partial class DesktopWindow : Window
+{
+    private enum SortBy { Name, Store, Time, Last }
+
+    private sealed class Run
+    {
+        public required GameCard Card;
+        public required string Folder;
+        public DateTime Started = DateTime.UtcNow;
+        public bool Running;
+        public int Misses;
+        public bool Stopping;
+    }
+
+    private readonly LibraryService _library = new();
+    private readonly Dictionary<string, GameCard> _installed = new();
+    private readonly Dictionary<string, GameCard> _missing = new();
+    private readonly Dictionary<string, Run> _runs = new();
+    private readonly DispatcherTimer _runTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private bool _light;
+    private bool _mica;
+    private bool _refreshing;
+    private bool _runBusy;
+    private bool _building;
+    private string _nav = "Installed"; // opens on the games installed on this computer
+    private SortBy _sort = SortBy.Name;
+    private bool _descending;
+    private GameCard? _selected;
+    private int _detailVersion;
+    private List<Game> _installedGames = new();
+
+    public DesktopWindow()
+    {
+        _light = DesktopTheme.IsLight();
+        InitializeComponent();
+        DesktopTheme.Apply(Resources, _light, false);
+        _runTimer.Tick += async (_, _) => await PollRunsAsync();
+    }
+
+    // ---- Look ------------------------------------------------------------------------------------------------------------
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        _mica = DesktopTheme.ApplyBackdrop(this, _light);
+        DesktopTheme.Apply(Resources, _light, _mica);
+        SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
+        DesktopTheme.Changed += ReapplyTheme;
+    }
+
+    /// <summary>Restyles the window after the theme changed (in the settings, or in Windows when on Automatic).</summary>
+    private void ReapplyTheme()
+    {
+        _light = DesktopTheme.IsLight();
+        _mica = DesktopTheme.ApplyBackdrop(this, _light);
+        DesktopTheme.Apply(Resources, _light, _mica);
+    }
+
+    private void OnSystemPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)) return;
+        Dispatcher.BeginInvoke(new Action(ReapplyTheme));
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        BuildNav();
+        UpdateHeaders();
+        ShowDetails(null);
+        await RefreshAsync();
+        SearchBox.Focus();
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
+        DesktopTheme.Changed -= ReapplyTheme;
+        _scanCts?.Cancel();
+        _runTimer.Stop();
+        _tray?.Dispose();
+        _tray = null;
+    }
+
+    // ---- Navigation pane -------------------------------------------------------------------------------------------------
+
+    private static readonly (string Key, string Icon, string Label)[] NavItems =
+    {
+        ("Installed", "", "Instalados"),
+        ("All", "", "Todos os jogos"),
+        ("Favorites", "", "Favoritos"),
+        ("Recent", "", "Jogados recentemente"),
+        ("-", "", "Lojas"),
+        ("Steam", "", "Steam"),
+        ("Epic", "", "Epic Games"),
+        ("GOG", "", "GOG"),
+        ("Manual", "", "Adicionados por mim"),
+        ("-", "", "Steam online"),
+        ("Store", "", "Loja"),
+        ("Friends", "", "Amigos"),
+        ("Achievements", "🏆", "Conquistas"),
+    };
+
+    private readonly Dictionary<string, TextBlock> _navCounts = new();
+
+    private void BuildNav()
+    {
+        _building = true;
+        NavList.Items.Clear();
+        _navCounts.Clear();
+        foreach (var (key, icon, label) in NavItems)
+        {
+            if (key == "-")
+            {
+                var heading = new TextBlock { Text = label, FontSize = 12, Margin = new Thickness(14, 14, 0, 4) };
+                heading.SetResourceReference(TextBlock.ForegroundProperty, "DTextSoft"); // follows the theme when it changes
+                NavList.Items.Add(new ListBoxItem { Content = heading, IsHitTestVisible = false, Focusable = false, Style = null });
+                continue;
+            }
+            var count = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+            count.SetResourceReference(TextBlock.ForegroundProperty, "DTextSoft");
+            _navCounts[key] = count;
+            var row = new Grid { Margin = new Thickness(14, 0, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock { Text = icon, FontFamily = char.IsSurrogate(icon[0]) ? new FontFamily("Segoe UI Emoji") : (FontFamily)FindResource("IconFont"), FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
+            var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            Grid.SetColumn(text, 1);
+            row.Children.Add(text);
+            Grid.SetColumn(count, 2);
+            row.Children.Add(count);
+            NavList.Items.Add(new ListBoxItem { Content = row, Tag = key });
+        }
+        SelectNav(_nav);
+        _building = false;
+    }
+
+    private void SelectNav(string key)
+    {
+        foreach (var item in NavList.Items.OfType<ListBoxItem>())
+            if ((string?)item.Tag == key) { NavList.SelectedItem = item; return; }
+    }
+
+    private void OnNavChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_building || NavList.SelectedItem is not ListBoxItem { Tag: string key }) return;
+        _nav = key;
+        AddGameButton.Visibility = key == "Manual" ? Visibility.Visible : Visibility.Collapsed;
+        if (IsPage(key)) { ShowPage(); return; }
+        ShowGames();
+        ApplyView();
+    }
+
+    // ---- Library ---------------------------------------------------------------------------------------------------------
+
+    private IEnumerable<GameCard> AllCards => _installed.Values.Concat(_missing.Values);
+
+    private async Task RefreshAsync()
+    {
+        if (_refreshing) return;
+        _refreshing = true;
+        StatusText.Text = "Carregando a biblioteca…";
+        try
+        {
+            _installedGames = await _library.LoadAsync();
+            Reconcile(_installedGames, _installed);
+            ApplyView();
+            if (App.Settings.ShowNotInstalled) await LoadMissingAsync();
+            else { _missing.Clear(); ApplyView(); }
+            if (!_library.AnyStoreFound && _installed.Count == 0)
+                EmptyText.Text = "Não encontrei Steam, Epic nem GOG neste computador.";
+            _ = DownloadArtAsync();
+        }
+        finally { _refreshing = false; }
+    }
+
+    private async Task LoadMissingAsync()
+    {
+        try
+        {
+            var games = await _library.LoadNotInstalledAsync(_installedGames);
+            Reconcile(games, _missing);
+            ApplyView();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Covers and wallpapers that are still missing are downloaded; the list shows them when they arrive.</summary>
+    private async Task DownloadArtAsync()
+    {
+        try
+        {
+            var missing = _missing.Values.Select(c => c.Game).ToList();
+            if (!await _library.DownloadArtAsync(_installedGames, missing)) return;
+            _installedGames = await _library.LoadAsync();
+            Reconcile(_installedGames, _installed);
+            if (App.Settings.ShowNotInstalled) await LoadMissingAsync(); else ApplyView();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Keeps the same card for the same game (its pictures stay loaded), adds new games and drops the ones that are gone.</summary>
+    private static void Reconcile(List<Game> games, Dictionary<string, GameCard> cards)
+    {
+        var seen = new HashSet<string>();
+        foreach (var game in games)
+        {
+            var key = GameSorter.Key(game);
+            if (!seen.Add(key)) continue;
+            if (cards.TryGetValue(key, out var card)) card.Update(game);
+            else cards[key] = new GameCard(game);
+        }
+        foreach (var gone in cards.Keys.Where(k => !seen.Contains(k)).ToList()) cards.Remove(gone);
+    }
+
+    private static bool Matches(string name, string query) =>
+        CultureInfo.CurrentCulture.CompareInfo.IndexOf(name, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+
+    private IEnumerable<GameCard> Filtered()
+    {
+        IEnumerable<GameCard> cards = _nav switch
+        {
+            "Installed" => _installed.Values,
+            "Favorites" => AllCards.Where(c => c.IsFavorite),
+            "Recent" => _installed.Values.Where(c => c.LastPlayed is { } p && p.Year > 2000),
+            "Steam" or "Epic" or "GOG" or "Manual" => AllCards.Where(c => c.Game.Source == _nav),
+            _ => AllCards,
+        };
+        var query = SearchBox.Text.Trim();
+        return query.Length == 0 ? cards : cards.Where(c => Matches(c.Name, query));
+    }
+
+    private static int Minutes(GameCard card) => App.Settings.PlayRecords.TryGetValue(card.Key, out var record) ? record.Minutes : 0;
+
+    private List<GameCard> Sorted(IEnumerable<GameCard> cards)
+    {
+        var name = StringComparer.CurrentCultureIgnoreCase;
+        IOrderedEnumerable<GameCard> ordered = _sort switch
+        {
+            SortBy.Store => _descending ? cards.OrderByDescending(c => c.SourceLabel, name) : cards.OrderBy(c => c.SourceLabel, name),
+            SortBy.Time => _descending ? cards.OrderByDescending(Minutes) : cards.OrderBy(Minutes),
+            SortBy.Last => _descending ? cards.OrderByDescending(c => c.LastPlayed ?? DateTimeOffset.MinValue) : cards.OrderBy(c => c.LastPlayed ?? DateTimeOffset.MinValue),
+            _ => _descending ? cards.OrderByDescending(c => c.Name, name) : cards.OrderBy(c => c.Name, name),
+        };
+        return ordered.ThenBy(c => c.Name, name).ToList();
+    }
+
+    /// <summary>Rebuilds the list for the chosen item of the navigation pane, the search and the sort, keeping the selected game.</summary>
+    private void ApplyView()
+    {
+        if (IsPage(_nav)) { UpdateCounts(); if (_nav == "Achievements") FillAchGames(); return; } // those pages are not a list of games
+        var keep = _selected?.Key;
+        var list = Sorted(Filtered());
+        GameList.ItemsSource = list;
+        if (keep is not null && list.FirstOrDefault(c => c.Key == keep) is { } same) GameList.SelectedItem = same;
+        else if (_selected is not null) ShowDetails(null);
+
+        EmptyText.Visibility = list.Count == 0 && !_refreshing ? Visibility.Visible : Visibility.Collapsed;
+        if (list.Count == 0 && !EmptyText.Text.StartsWith("Não encontrei"))
+            EmptyText.Text = _nav == "Manual" && SearchBox.Text.Trim().Length == 0 ? "Nenhum jogo adicionado ainda. Use \"Adicionar jogo\" na barra de cima e escolha o .exe." : "Nenhum jogo nesta lista.";
+
+        UpdateCounts();
+        StatusText.Text = list.Count == 1 ? "1 jogo" : $"{list.Count} jogos";
+        if (_selected is not null) StatusText.Text += "   ·   1 selecionado";
+    }
+
+    private void UpdateCounts()
+    {
+        void Set(string key, int count) { if (_navCounts.TryGetValue(key, out var box)) box.Text = count.ToString(CultureInfo.CurrentCulture); }
+        Set("All", AllCards.Count());
+        Set("Installed", _installed.Count);
+        Set("Favorites", AllCards.Count(c => c.IsFavorite));
+        Set("Recent", _installed.Values.Count(c => c.LastPlayed is { } p && p.Year > 2000));
+        foreach (var store in new[] { "Steam", "Epic", "GOG", "Manual" }) Set(store, AllCards.Count(c => c.Game.Source == store));
+    }
+
+    // ---- Command bar and sorting -----------------------------------------------------------------------------------------
+
+    /// <summary>Adds a game that is not in any store: the person chooses its .exe (same list as the full-screen mode).</summary>
+    private void OnAddGameClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Escolha o .exe do jogo",
+            Filter = "Jogos e atalhos (*.exe)|*.exe",
+            CheckFileExists = true,
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        var game = ManualProvider.Add(App.Settings.ManualGames, dialog.FileName, "");
+        if (game is null)
+        {
+            StatusText.Text = "Esse jogo já está na lista, ou o arquivo não é um .exe válido.";
+            return;
+        }
+        App.Store.Save(App.Settings);
+        StatusText.Text = $"{game.Name} adicionado.";
+        _ = RefreshAsync();
+    }
+
+    private void OnRefreshClick(object sender, RoutedEventArgs e) => RefreshCurrent();
+
+    private void OnSettingsClick(object sender, RoutedEventArgs e)
+    {
+        var window = new DesktopSettingsWindow { Owner = this };
+        window.ShowDialog();
+        if (window.LibraryChanged) _ = RefreshAsync();
+    }
+
+    // ---- Notification area (tray) ----------------------------------------------------------------------------------------
+
+    private TrayIcon? _tray;
+    private bool _trayNoticeShown;
+
+    /// <summary>Set when the window must really close (switching to the full-screen mode) instead of hiding in the tray.</summary>
+    internal bool ForceClose { get; set; }
+
+    private void EnsureTray()
+    {
+        if (_tray is not null) return;
+        _tray = new TrayIcon("XenonLauncher");
+        _tray.OpenRequested += ShowFromTray;
+        _tray.FullscreenRequested += () => ModeSwitch.To("Fullscreen", this);
+        _tray.ExitRequested += () => { App.Exiting = true; Application.Current.Shutdown(); };
+    }
+
+    /// <summary>Started by Windows: the launcher waits in the tray; the window opens when the icon is clicked.</summary>
+    internal void StartInTray()
+    {
+        new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+        EnsureTray();
+    }
+
+    internal void ShowFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        Focus();
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        // The X hides the launcher in the tray; it quits for real only from the tray menu (or when Windows shuts down).
+        if (!ForceClose && !App.Exiting && App.Settings.TrayOnClose)
+        {
+            e.Cancel = true;
+            EnsureTray();
+            Hide();
+            if (!_trayNoticeShown)
+            {
+                _trayNoticeShown = true;
+                _tray?.Notify("XenonLauncher", "Continua aberto na bandeja do sistema. Clique com o botão direito no ícone para sair.");
+            }
+            return;
+        }
+        base.OnClosing(e);
+    }
+
+    private void OnFullscreenClick(object sender, RoutedEventArgs e) => ModeSwitch.To("Fullscreen", this);
+
+    private void OnSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (IsLoaded) ApplyView();
+    }
+
+    private void OnSortHeader(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag }) return;
+        var chosen = Enum.Parse<SortBy>(tag);
+        if (chosen == _sort) _descending = !_descending;
+        else { _sort = chosen; _descending = chosen is SortBy.Time or SortBy.Last; } // time and last played: the biggest first
+        UpdateHeaders();
+        ApplyView();
+    }
+
+    private void UpdateHeaders()
+    {
+        void Set(Button button, string text, SortBy by) =>
+            button.Content = _sort == by ? text + (_descending ? "  ↓" : "  ↑") : text;
+        Set(HeadName, "Nome", SortBy.Name);
+        Set(HeadStore, "Loja", SortBy.Store);
+        Set(HeadTime, "Tempo de jogo", SortBy.Time);
+        Set(HeadLast, "Último jogo", SortBy.Last);
+    }
+
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.F5: RefreshCurrent(); e.Handled = true; break;
+            case Key.F11: ModeSwitch.To("Fullscreen", this); e.Handled = true; break;
+            case Key.F when Keyboard.Modifiers == ModifierKeys.Control: SearchBox.Focus(); SearchBox.SelectAll(); e.Handled = true; break;
+            case Key.Escape when SearchBox.IsKeyboardFocused && SearchBox.Text.Length > 0: SearchBox.Clear(); e.Handled = true; break;
+            case Key.Down when SearchBox.IsKeyboardFocused && GameList.Items.Count > 0:
+                if (GameList.SelectedIndex < 0) GameList.SelectedIndex = 0;
+                (GameList.ItemContainerGenerator.ContainerFromIndex(GameList.SelectedIndex) as ListBoxItem)?.Focus();
+                e.Handled = true;
+                break;
+        }
+    }
+
+    // ---- List ------------------------------------------------------------------------------------------------------------
+
+    private void OnGameChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (GameList.SelectedItem is GameCard card) ShowDetails(card);
+    }
+
+    private void OnGameDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source && FindItem(source) is not null && _selected is { } card) PlayOrStop(card);
+    }
+
+    private static ListBoxItem? FindItem(DependencyObject? element)
+    {
+        while (element is not null && element is not ListBoxItem) element = VisualTreeHelper.GetParent(element);
+        return element as ListBoxItem;
+    }
+
+    private void OnGameKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && _selected is { } card) { PlayOrStop(card); e.Handled = true; }
+        else if (e.Key == Key.Up && GameList.SelectedIndex == 0) { SearchBox.Focus(); e.Handled = true; }
+    }
+
+    // ---- Details pane ----------------------------------------------------------------------------------------------------
+
+    private async void ShowDetails(GameCard? card)
+    {
+        _selected = card;
+        var version = ++_detailVersion;
+        if (card is null)
+        {
+            DetailsContent.Visibility = Visibility.Collapsed;
+            DetailsEmpty.Visibility = Visibility.Visible;
+            return;
+        }
+        card.EnsureCoverLoaded();
+        DetailsContent.DataContext = card;
+        DetailsContent.Visibility = Visibility.Visible;
+        DetailsEmpty.Visibility = Visibility.Collapsed;
+        DetailsContent.ScrollToTop();
+
+        InfoTime.Text = card.TimeText.Length == 0 ? "—" : card.TimeText;
+        InfoLast.Text = card.LastPlayedText;
+        InfoDeveloper.Text = "—";
+        InfoRelease.Text = "—";
+        InfoGenres.Text = "—";
+        InfoDescription.Text = "";
+        UpdateButtons();
+        StatusText.Text = StatusText.Text.Split("   ·")[0] + "   ·   1 selecionado";
+
+        var details = await _library.DetailsAsync(card.Game);
+        if (version != _detailVersion) return;
+        if (!string.IsNullOrWhiteSpace(details.Developer)) InfoDeveloper.Text = details.Developer;
+        if (!string.IsNullOrWhiteSpace(details.ReleaseDate)) InfoRelease.Text = details.ReleaseDate;
+        if (details.Genres.Count > 0) InfoGenres.Text = string.Join(", ", details.Genres);
+        if (!string.IsNullOrWhiteSpace(details.Description)) InfoDescription.Text = details.Description;
+        if (details.PlaytimeMinutes is { } minutes && minutes > 0 && card.TimeText.Length == 0)
+            InfoTime.Text = minutes < 60 ? $"{minutes} min" : $"{minutes / 60.0:0.#} h";
+    }
+
+    private void UpdateButtons()
+    {
+        if (_selected is not { } card) return;
+        PlayButton.Content = _runs.TryGetValue(card.Key, out var run)
+            ? (run.Stopping ? "Parando…" : run.Running ? "Parar" : "Iniciando…")
+            : card.Game.NotInstalled ? "Instalar" : "Jogar";
+        FavIcon.Text = card.IsFavorite ? "" : ""; // filled star / outline star
+        FavIcon.Foreground = card.IsFavorite ? (Brush)FindResource("DAccent") : (Brush)FindResource("DText");
+        FolderButton.IsEnabled = !card.Game.NotInstalled && InstallFolder(card.Game) is not null;
+    }
+
+    private static string? InstallFolder(Game game)
+    {
+        var folder = game.InstallPath ?? (game.ExecutablePath is null ? null : System.IO.Path.GetDirectoryName(game.ExecutablePath));
+        return folder is not null && Directory.Exists(folder) ? folder : null;
+    }
+
+    private void OnFavoriteClick(object sender, RoutedEventArgs e)
+    {
+        if (_selected is not { } card) return;
+        var favorites = App.Settings.Favorites;
+        if (!favorites.Remove(card.Key)) favorites.Add(card.Key);
+        App.Store.Save(App.Settings);
+        card.RaiseFavorite();
+        UpdateButtons();
+        UpdateCounts();
+        if (_nav == "Favorites") ApplyView();
+    }
+
+    private void OnStoreClick(object sender, RoutedEventArgs e)
+    {
+        if (_selected is not { } card) return;
+        OpenShell(GameInfo.StoreUrl(card.Game), GameInfo.StoreWebUrl(card.Game));
+    }
+
+    private void OnFolderClick(object sender, RoutedEventArgs e)
+    {
+        if (_selected is { } card && InstallFolder(card.Game) is { } folder) OpenShell(folder, null);
+    }
+
+    private void OpenShell(string target, string? fallback)
+    {
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            if (fallback is null || fallback == target) { StatusText.Text = "Não consegui abrir."; return; }
+            OpenShell(fallback, null);
+        }
+    }
+
+    // ---- Play / stop -----------------------------------------------------------------------------------------------------
+
+    private void OnPlayClick(object sender, RoutedEventArgs e)
+    {
+        if (_selected is { } card) PlayOrStop(card);
+    }
+
+    private void PlayOrStop(GameCard card)
+    {
+        if (_runs.TryGetValue(card.Key, out var run))
+        {
+            if (run.Running && !run.Stopping) _ = StopAsync(run);
+            return;
+        }
+        if (card.Game.NotInstalled) { Install(card); return; }
+        try
+        {
+            _library.Launch(card.Game);
+            var records = App.Settings.PlayRecords;
+            if (!records.TryGetValue(card.Key, out var record)) records[card.Key] = record = new PlayRecord();
+            record.LastPlayed = DateTimeOffset.Now;
+            App.Store.Save(App.Settings);
+            StatusText.Text = $"Abrindo {card.Name}…";
+            TrackRun(card);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            StatusText.Text = $"Não consegui abrir {card.Name}.";
+        }
+    }
+
+    /// <summary>Steam installs from its own client; for the other stores the game's page opens in the store.</summary>
+    private void Install(GameCard card)
+    {
+        if (card.Game.Source == "Steam") OpenShell($"steam://install/{card.Game.Id}", GameInfo.StoreWebUrl(card.Game));
+        else OpenShell(GameInfo.StoreUrl(card.Game), null);
+        StatusText.Text = $"Abri {card.Name} na loja para instalar.";
+    }
+
+    private void TrackRun(GameCard card)
+    {
+        var folder = ProcessScope.Resolve(card.Game);
+        if (folder is null) return; // without its folder the launcher cannot tell when the game is open
+        _runs[card.Key] = new Run { Card = card, Folder = folder };
+        UpdateButtons();
+        _runTimer.Start();
+    }
+
+    private async Task StopAsync(Run run)
+    {
+        if (run.Stopping) return;
+        run.Stopping = true;
+        UpdateButtons();
+        try
+        {
+            await Task.Run(() =>
+            {
+                var processes = MainWindow.FindProcesses(run.Folder);
+                foreach (var p in processes) { try { p.CloseMainWindow(); } catch { } }
+                foreach (var p in processes) { try { if (!p.WaitForExit(3000)) p.Kill(entireProcessTree: true); } catch { } }
+                foreach (var p in processes) p.Dispose();
+            });
+        }
+        catch { StatusText.Text = $"Não consegui fechar {run.Card.Name}."; }
+        run.Stopping = false;
+        UpdateButtons();
+    }
+
+    private static void AddPlayTime(Run run)
+    {
+        var minutes = (int)Math.Round((DateTime.UtcNow - run.Started).TotalMinutes);
+        if (minutes <= 0) return;
+        var records = App.Settings.PlayRecords;
+        if (!records.TryGetValue(run.Card.Key, out var record)) records[run.Card.Key] = record = new PlayRecord();
+        record.Minutes += minutes;
+        record.LastPlayed = DateTimeOffset.Now;
+        App.Store.Save(App.Settings);
+    }
+
+    private async Task PollRunsAsync()
+    {
+        if (_runBusy) return;
+        _runBusy = true;
+        try
+        {
+            var snapshot = _runs.Values.ToList();
+            if (snapshot.Count == 0) { _runTimer.Stop(); return; }
+            var folders = snapshot.Select(r => r.Folder).Distinct().ToList();
+            var open = await Task.Run(() => folders.ToDictionary(f => f, f => MainWindow.FindProcesses(f).Count > 0));
+            var closed = false;
+            foreach (var run in snapshot)
+            {
+                if (!_runs.ContainsKey(run.Card.Key)) continue;
+                if (open[run.Folder]) { run.Misses = 0; run.Running = true; continue; }
+                if (run.Running)
+                {
+                    if (++run.Misses < 2) continue;
+                    _runs.Remove(run.Card.Key);
+                    closed = true;
+                    AddPlayTime(run); // the minutes this session lasted
+                }
+                else if (DateTime.UtcNow - run.Started > TimeSpan.FromSeconds(90)) _runs.Remove(run.Card.Key); // it never opened
+            }
+            UpdateButtons();
+            if (closed)
+            {
+                Activate(); // the game closed: back to the launcher
+                _ = RefreshAsync(); // new last-played and play time
+            }
+            if (_runs.Count == 0) _runTimer.Stop();
+        }
+        finally { _runBusy = false; }
+    }
+}

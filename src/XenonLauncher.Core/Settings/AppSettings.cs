@@ -63,6 +63,18 @@ public sealed class AppSettings
     /// <summary>SteamID64 used the last time.</summary>
     public string? LastAccountId { get; set; }
 
+    /// <summary>Mode the launcher opens in: "Fullscreen" (default, made for the controller) or "Desktop" (windowed lists, like Playnite).</summary>
+    public string StartMode { get; set; } = "Fullscreen";
+
+    /// <summary>Desktop mode: closing the window (X) keeps the launcher running in the notification area; it only quits from the tray menu.</summary>
+    public bool TrayOnClose { get; set; } = true;
+
+    /// <summary>Theme of the desktop mode: "Auto" (follows Windows), "Light" or "Dark".</summary>
+    public string DesktopTheme { get; set; } = "Auto";
+
+    /// <summary>Desktop mode started with Windows: stays in the notification area instead of opening the window.</summary>
+    public bool StartInTray { get; set; } = true;
+
     // Sound (system volume itself is not stored; Windows owns it)
     public bool UiSounds { get; set; } = true;
 

@@ -109,6 +109,7 @@ public partial class MainWindow
         DownloadsPanel.Visibility = name == "Downloads" ? Visibility.Visible : Visibility.Collapsed;
         AudioPanel.Visibility = name == "Audio" ? Visibility.Visible : Visibility.Collapsed;
         NetworkPanel.Visibility = name == "Network" ? Visibility.Visible : Visibility.Collapsed;
+        DesktopModeButton.Visibility = ModeSwitch.Available ? Visibility.Visible : Visibility.Collapsed;
         FrameworkElement opened = name switch { "Notes" => NotifPanel, "Profile" => ProfilePanel, "Power" => PowerPanel, "Audio" => AudioPanel, "Network" => NetworkPanel, _ => DownloadsPanel };
         Motion.Enter(opened, 16, 240);
         Motion.Fade(TopDim, 200);
@@ -252,6 +253,7 @@ public partial class MainWindow
                 case "Sleep": SetSuspendState(false, false, false); FocusContent(); break;
                 case "Restart": Process.Start(new ProcessStartInfo("shutdown", "/r /t 0") { CreateNoWindow = true, UseShellExecute = false }); break;
                 case "Shutdown": Process.Start(new ProcessStartInfo("shutdown", "/s /t 0") { CreateNoWindow = true, UseShellExecute = false }); break;
+                case "Desktop": ModeSwitch.To("Desktop", this); break;
                 case "Exit": Application.Current.Shutdown(); break;
             }
         }

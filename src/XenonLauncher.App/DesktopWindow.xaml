@@ -1,0 +1,468 @@
+<Window x:Class="XenonLauncher.App.DesktopWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:XenonLauncher.App"
+        Title="XenonLauncher" Icon="Assets/xenon.ico" Width="1320" Height="800" MinWidth="980" MinHeight="560"
+        WindowStartupLocation="CenterScreen" Background="Transparent" Foreground="{DynamicResource DText}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" UseLayoutRounding="True"
+        PreviewKeyDown="OnPreviewKeyDown" Loaded="OnLoaded" Closed="OnClosed" SourceInitialized="OnSourceInitialized">
+    <Window.Resources>
+      <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="DesktopScroll.xaml"/></ResourceDictionary.MergedDictionaries>
+        <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+        <!-- Command bar button (flat, rounded, like File Explorer) -->
+        <Style x:Key="DCmd" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource DText}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Box" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource DHover}"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource DSelected}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Main (accent) button -->
+        <Style x:Key="DAccentButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource DOnAccent}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="MinWidth" Value="130"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Padding" Value="20,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Box" Background="{DynamicResource DAccent}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Opacity" Value="0.88"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Opacity" Value="0.7"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Secondary button of the details pane (outlined) -->
+        <Style x:Key="DOutlineButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource DText}"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Width" Value="42"/>
+            <Setter Property="Margin" Value="8,0,0,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Box" Background="{DynamicResource DHover}" BorderBrush="{DynamicResource DStroke}" BorderThickness="1" CornerRadius="6">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource DSelected}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Column header of the list (click to sort) -->
+        <Style x:Key="DHeader" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource DTextSoft}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Box" Background="Transparent" CornerRadius="4" Padding="8,6">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource DHover}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Item of the navigation pane (accent bar on the selected one) -->
+        <Style x:Key="DNavItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource DText}"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid>
+                            <Border x:Name="Box" Background="Transparent" CornerRadius="6" Height="38">
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </Border>
+                            <Border x:Name="Bar" Width="3" Height="16" CornerRadius="2" HorizontalAlignment="Left" Margin="1,0,0,0"
+                                    Background="{DynamicResource DAccent}" Visibility="Collapsed"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource DHover}"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource DSelected}"/>
+                                <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Row of the game list -->
+        <Style x:Key="DRowItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource DText}"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Box" Background="Transparent" CornerRadius="6" BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource DHover}"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource DSelected}"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource DStroke}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+
+        <!-- Tile / row button for the Loja and Amigos pages (flat, rounded, hover like the Explorer) -->
+        <Style x:Key="DTile" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource DText}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Box" Background="{TemplateBinding Background}" CornerRadius="8" Padding="8">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource DHover}"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource DSelected}"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource DSelected}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Tabs of the Loja page -->
+        <Style x:Key="DTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource DText}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="4,0,0,0"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Box" Background="Transparent" CornerRadius="6" Padding="14,7">
+                            <ContentPresenter HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource DHover}"/></Trigger>
+                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource DSelected}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+
+        <Style x:Key="DProgress" TargetType="ProgressBar">
+            <Setter Property="Height" Value="6"/>
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Border x:Name="PART_Track" CornerRadius="3" Background="{DynamicResource DSelected}">
+                            <Border x:Name="PART_Indicator" CornerRadius="3" HorizontalAlignment="Left" Background="{DynamicResource DAccent}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DList" TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="{DynamicResource DText}"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+        </Style>
+    </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid x:Name="Shell" Background="{DynamicResource DBack}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Command bar -->
+        <Grid Grid.Row="0" Margin="12,8,12,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="RefreshButton" Style="{StaticResource DCmd}" Click="OnRefreshClick" ToolTip="Atualizar a biblioteca (F5)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Atualizar" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="AddGameButton" Style="{StaticResource DCmd}" Click="OnAddGameClick" Visibility="Collapsed" ToolTip="Adicionar um jogo escolhendo o .exe">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Adicionar jogo" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <Border Grid.Column="2" Width="300" Height="36" CornerRadius="6" Background="{DynamicResource DHover}" BorderBrush="{DynamicResource DStroke}" BorderThickness="1" Margin="0,0,12,0">
+                <Grid>
+                    <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center" Margin="12,0,0,0" HorizontalAlignment="Left"/>
+                    <TextBlock x:Name="SearchHint" Text="Pesquisar jogos" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center" Margin="38,0,0,0" IsHitTestVisible="False"/>
+                    <TextBox x:Name="SearchBox" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource DText}" CaretBrush="{DynamicResource DText}"
+                             VerticalContentAlignment="Center" Margin="34,0,8,0" TextChanged="OnSearchChanged"/>
+                </Grid>
+            </Border>
+
+            <StackPanel Grid.Column="3" Orientation="Horizontal">
+            <Button x:Name="SettingsButton" Style="{StaticResource DCmd}" Click="OnSettingsClick" Margin="0,0,4,0" Padding="10,0" ToolTip="Configurações" AutomationProperties.Name="Configurações">
+                <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="17" VerticalAlignment="Center"/>
+            </Button>
+            <Button x:Name="FullscreenButton" Style="{StaticResource DCmd}" Click="OnFullscreenClick" Margin="0" ToolTip="Mudar para o modo tela cheia (F11)">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE740;" FontFamily="{StaticResource IconFont}" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Tela cheia" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Navigation pane | game list | details pane -->
+        <Grid Grid.Row="1" Margin="0,0,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="250"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="400"/>
+            </Grid.ColumnDefinitions>
+
+            <ListBox x:Name="NavList" Grid.Column="0" Style="{StaticResource DList}" Margin="8,0,4,8" SelectionChanged="OnNavChanged" ItemContainerStyle="{StaticResource DNavItem}"/>
+
+            <Border x:Name="ListCard" Grid.Column="1" Margin="4,0,4,0" CornerRadius="8,8,0,0" Background="{DynamicResource DCard}" BorderBrush="{DynamicResource DStroke}" BorderThickness="1,1,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Margin="8,8,14,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="56"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="110"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="HeadName" Grid.Column="1" Style="{StaticResource DHeader}" Tag="Name" Click="OnSortHeader" Content="Nome"/>
+                        <Button x:Name="HeadStore" Grid.Column="2" Style="{StaticResource DHeader}" Tag="Store" Click="OnSortHeader" Content="Loja"/>
+                        <Button x:Name="HeadTime" Grid.Column="3" Style="{StaticResource DHeader}" Tag="Time" Click="OnSortHeader" Content="Tempo de jogo"/>
+                        <Button x:Name="HeadLast" Grid.Column="4" Style="{StaticResource DHeader}" Tag="Last" Click="OnSortHeader" Content="Último jogo"/>
+                    </Grid>
+                    <ListBox x:Name="GameList" Grid.Row="1" Style="{StaticResource DList}" Margin="8,0,6,8" ItemContainerStyle="{StaticResource DRowItem}"
+                             SelectionChanged="OnGameChanged" MouseDoubleClick="OnGameDoubleClick" KeyDown="OnGameKeyDown">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Height="52" Opacity="{Binding TileOpacity}" Background="Transparent">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="48"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="150"/>
+                                        <ColumnDefinition Width="110"/>
+                                        <ColumnDefinition Width="110"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Width="36" Height="36" local:Round.Radius="6" Background="{DynamicResource DHover}">
+                                        <Image Source="{Binding Thumb}" Stretch="UniformToFill"/>
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,8,0">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="420" VerticalAlignment="Center"/>
+                                        <TextBlock Text="&#xE735;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="8,2,0,0" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource DAccent}" Visibility="{Binding FavoriteVisibility}"/>
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Text="{Binding SourceLabel}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center" Margin="8,0"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding TimeText}" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center" Margin="8,0"/>
+                                    <TextBlock Grid.Column="4" Text="{Binding LastPlayedText}" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center" Margin="8,0"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="EmptyText" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16"
+                               Foreground="{DynamicResource DTextSoft}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420"/>
+                </Grid>
+            </Border>
+
+            <!-- Details pane -->
+            <Border x:Name="DetailsCard" Grid.Column="2" Margin="4,0,12,0" CornerRadius="8,8,0,0" Background="{DynamicResource DCard}" BorderBrush="{DynamicResource DStroke}" BorderThickness="1,1,1,0">
+                <Grid>
+                    <TextBlock x:Name="DetailsEmpty" Text="Selecione um jogo para ver os detalhes." HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Foreground="{DynamicResource DTextSoft}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="260"/>
+                    <ScrollViewer x:Name="DetailsContent" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" Padding="0">
+                        <StackPanel Margin="20,20,20,20">
+                            <!-- the Steam cover (tall poster), as in the Steam library -->
+                            <Grid Width="240" Height="360" HorizontalAlignment="Center" local:Round.Radius="8" Background="{DynamicResource DHover}">
+                                <Image Source="{Binding Cover}" Stretch="UniformToFill"/>
+                            </Grid>
+                            <TextBlock Text="{Binding Name}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,16,0,2"/>
+                            <TextBlock Text="{Binding SourceLabel}" Foreground="{DynamicResource DTextSoft}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                                <Button x:Name="PlayButton" Style="{StaticResource DAccentButton}" Click="OnPlayClick" Content="Jogar"/>
+                                <Button x:Name="FavButton" Style="{StaticResource DOutlineButton}" Click="OnFavoriteClick" ToolTip="Favoritar">
+                                    <TextBlock x:Name="FavIcon" Text="&#xE734;" FontFamily="{StaticResource IconFont}" FontSize="16"/>
+                                </Button>
+                                <Button x:Name="StoreButton" Style="{StaticResource DOutlineButton}" Click="OnStoreClick" ToolTip="Abrir a página na loja">
+                                    <TextBlock Text="&#xE774;" FontFamily="{StaticResource IconFont}" FontSize="16"/>
+                                </Button>
+                                <Button x:Name="FolderButton" Style="{StaticResource DOutlineButton}" Click="OnFolderClick" ToolTip="Abrir a pasta do jogo">
+                                    <TextBlock Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="16"/>
+                                </Button>
+                            </StackPanel>
+                            <Rectangle Height="1" Fill="{DynamicResource DStroke}" Margin="0,20,0,12"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="Tempo de jogo" Foreground="{DynamicResource DTextSoft}" Margin="0,3"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="InfoTime" TextWrapping="Wrap" Margin="0,3"/>
+                                <TextBlock Grid.Row="1" Text="Último jogo" Foreground="{DynamicResource DTextSoft}" Margin="0,3"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="InfoLast" TextWrapping="Wrap" Margin="0,3"/>
+                                <TextBlock Grid.Row="2" Text="Desenvolvedora" Foreground="{DynamicResource DTextSoft}" Margin="0,3"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="InfoDeveloper" TextWrapping="Wrap" Margin="0,3"/>
+                                <TextBlock Grid.Row="3" Text="Lançamento" Foreground="{DynamicResource DTextSoft}" Margin="0,3"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="InfoRelease" TextWrapping="Wrap" Margin="0,3"/>
+                                <TextBlock Grid.Row="4" Text="Gêneros" Foreground="{DynamicResource DTextSoft}" Margin="0,3"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" x:Name="InfoGenres" TextWrapping="Wrap" Margin="0,3"/>
+                            </Grid>
+                            <TextBlock x:Name="InfoDescription" TextWrapping="Wrap" Foreground="{DynamicResource DTextSoft}" LineHeight="20" Margin="0,16,0,0"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <!-- Loja and Amigos pages (replace the list and the details pane) -->
+            <Border x:Name="PageCard" Grid.Column="1" Grid.ColumnSpan="2" Margin="4,0,12,0" Visibility="Collapsed" CornerRadius="8,8,0,0"
+                    Background="{DynamicResource DCard}" BorderBrush="{DynamicResource DStroke}" BorderThickness="1,1,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Margin="24,16,24,4">
+                        <TextBlock x:Name="PageTitle" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <StackPanel x:Name="StoreTabs" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <RadioButton x:Name="TabBrowse" GroupName="StoreTab" Tag="Browse" Content="Navegar" Style="{StaticResource DTab}" Click="OnStoreTab"/>
+                            <RadioButton x:Name="TabDeals" GroupName="StoreTab" Tag="Deals" Content="Ofertas" Style="{StaticResource DTab}" Click="OnStoreTab"/>
+                            <RadioButton x:Name="TabWish" GroupName="StoreTab" Tag="Wish" Content="Lista de desejos" Style="{StaticResource DTab}" Click="OnStoreTab"/>
+                        </StackPanel>
+                    </Grid>
+                    <!-- Conquistas: games on the left, the achievements of the chosen game on the right -->
+                    <Grid x:Name="AchPage" Grid.Row="1" Visibility="Collapsed" Margin="12,4,12,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="300"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <ListBox x:Name="AchGames" Style="{StaticResource DList}" ItemContainerStyle="{StaticResource DRowItem}" SelectionChanged="OnAchGameChanged">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Height="48" Opacity="{Binding TileOpacity}" Background="Transparent">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="46"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid Width="34" Height="34" local:Round.Radius="6" Background="{DynamicResource DHover}" HorizontalAlignment="Left" Margin="6,0,0,0">
+                                            <Image Source="{Binding Thumb}" Stretch="UniformToFill"/>
+                                        </Grid>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0,8,0">
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding AchText}" FontSize="12" Foreground="{DynamicResource DTextSoft}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <Grid Grid.Column="1" Margin="16,0,4,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock x:Name="AchEmpty" Grid.RowSpan="2" Text="Escolha um jogo para ver as conquistas." HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource DTextSoft}"/>
+                            <StackPanel x:Name="AchHeader" Grid.Row="0" Visibility="Collapsed" Margin="0,4,12,8">
+                                <TextBlock x:Name="AchTitle" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="AchSummary" Foreground="{DynamicResource DTextSoft}" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                                <ProgressBar x:Name="AchBar" Style="{StaticResource DProgress}" Visibility="Collapsed"/>
+                                <StackPanel x:Name="AchFilters" Orientation="Horizontal" Margin="-4,10,0,0">
+                                    <RadioButton x:Name="AchAll" GroupName="AchFilter" Tag="All" Content="Todas" IsChecked="True" Style="{StaticResource DTab}" Click="OnAchFilter"/>
+                                    <RadioButton x:Name="AchDone" GroupName="AchFilter" Tag="Done" Content="Desbloqueadas" Style="{StaticResource DTab}" Click="OnAchFilter"/>
+                                    <RadioButton x:Name="AchLocked" GroupName="AchFilter" Tag="Locked" Content="Bloqueadas" Style="{StaticResource DTab}" Click="OnAchFilter"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <ScrollViewer x:Name="AchScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                                <StackPanel x:Name="AchList" Margin="0,0,10,0"/>
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
+                    <ScrollViewer x:Name="PageScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" SizeChanged="OnPageSizeChanged">
+                        <StackPanel x:Name="PageContent" Margin="24,0,16,24"/>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Status bar -->
+        <Grid Grid.Row="2" Height="30" Background="{DynamicResource DCard}">
+            <TextBlock x:Name="StatusText" Foreground="{DynamicResource DTextSoft}" FontSize="13" VerticalAlignment="Center" Margin="20,0,0,0"/>
+        </Grid>
+    </Grid>
+</Window>
