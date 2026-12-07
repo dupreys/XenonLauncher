@@ -266,10 +266,10 @@ internal sealed class LibraryService
         });
     }
 
-    public void Launch(Game game)
+    public void Launch(Game game, string? extraArgs = null)
     {
         var provider = _providers.FirstOrDefault(p => p.Name == game.Source);
-        provider?.Launch(game);
+        provider?.Launch(game, extraArgs);
     }
 
     /// <summary>Uses artwork downloaded earlier when the store's own cache has none.</summary>

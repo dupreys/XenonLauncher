@@ -5,7 +5,8 @@ namespace XenonLauncher.App;
 /// <summary>Brings the launcher back in front of everything (for example when a game closes).</summary>
 internal static class WindowFront
 {
-    public static void BringToFront(IntPtr window)
+    /// <param name="attachInput">False when the window in front belongs to a frozen game: joining the input queue of a thread that never runs blocks this one.</param>
+    public static void BringToFront(IntPtr window, bool attachInput = true)
     {
         if (window == IntPtr.Zero) return;
         if (IsIconic(window)) ShowWindow(window, 9 /* SW_RESTORE */);
@@ -14,7 +15,7 @@ internal static class WindowFront
         var front = GetForegroundWindow();
         var frontThread = front == IntPtr.Zero ? 0 : GetWindowThreadProcessId(front, out _);
         var thisThread = GetCurrentThreadId();
-        var attached = frontThread != 0 && frontThread != thisThread && AttachThreadInput(thisThread, frontThread, true);
+        var attached = attachInput && frontThread != 0 && frontThread != thisThread && AttachThreadInput(thisThread, frontThread, true);
         try
         {
             BringWindowToTop(window);

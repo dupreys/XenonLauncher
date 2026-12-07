@@ -150,6 +150,13 @@
                         <Button x:Name="LanguageButton" Grid.Column="1" Style="{StaticResource DButton}" Click="OnLanguage"/>
                     </Grid>
                 </Border>
+                <Border x:Name="ScreenCard" Style="{StaticResource DSettingCard}">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel><TextBlock Text="Resolução da tela"/><TextBlock Text="Resolução e taxa de atualização do monitor principal. Você tem 15 segundos para confirmar; sem resposta, volta ao que era." FontSize="12" Foreground="{DynamicResource DTextSoft}" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+                        <Button x:Name="ScreenButton" Grid.Column="1" Style="{StaticResource DButton}" Click="OnScreenMode"/>
+                    </Grid>
+                </Border>
                 <Border x:Name="StartModeCard" Style="{StaticResource DSettingCard}">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

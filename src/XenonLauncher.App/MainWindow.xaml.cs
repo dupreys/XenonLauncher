@@ -54,6 +54,7 @@ public partial class MainWindow : Window
         _clock.Tick += (_, _) => UpdateClock();
         _hintTimer.Tick += (_, _) => { _hintTimer.Stop(); ShowHints(); };
         _pad.ButtonPressed += OnPad;
+        _pad.ComboHeld += OnInGameCombo;
     }
 
     /// <summary>When a card is scrolled into view, also bring the space around it, so the zoomed focus ring is not cut by the edge.</summary>
@@ -109,7 +110,7 @@ public partial class MainWindow : Window
         await RefreshAsync();
     }
 
-    private void OnGameUpdatesChanged() { if (_detail is { } card) UpdateUpdateButton(card); }
+    private void OnGameUpdatesChanged() { OnGameUpdatesRefreshTiles(); if (_detail is { } card) UpdateUpdateButton(card); }
 
     private void OnDisplayChanged(object? sender, EventArgs e) =>
         Dispatcher.BeginInvoke(new Action(() => { RefreshWindowBounds(); ApplyScale(); }), DispatcherPriority.Background);
@@ -121,6 +122,7 @@ public partial class MainWindow : Window
         _clock.Stop();
         RestoreTaskbar();
         _pad.Dispose();
+        ReleasePausedGames();
     }
 
     // ---- Pages ---------------------------------------------------------------------------------
@@ -196,6 +198,7 @@ public partial class MainWindow : Window
             RefocusSoon();
             TrackLibrary();
             _ = GameUpdates.CheckAsync(_library, games, OnGamesWithUpdate);
+            _ = GameUpdates.CheckSteamAsync(_library.SteamPath, games, OnGamesWithUpdate);
             _ = RefreshNotInstalledAsync();
             if (!_library.AnyStoreFound && games.Count == 0)
                 { EmptyText.Text = "Não encontrei Steam, Epic nem GOG neste computador."; HeroEmptyArt.Data = (Geometry)FindResource("IcoAlert"); }
@@ -588,7 +591,7 @@ public partial class MainWindow : Window
         Topmost = false; _markedFullscreen = null; // the game (or its store client) must be able to come in front of the launcher
         try
         {
-            _library.Launch(card.Game);
+            _library.Launch(card.Game, App.Settings.LaunchOptions.GetValueOrDefault(card.Key));
             var records = App.Settings.PlayRecords;
             if (!records.TryGetValue(card.Key, out var record)) records[card.Key] = record = new PlayRecord();
             record.LastPlayed = DateTimeOffset.Now;
@@ -631,6 +634,8 @@ public partial class MainWindow : Window
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
         if (SplashActive) { EndSplash(); e.Handled = true; return; }
+        if (InGameOpen) { if (e.Key is Key.Escape or Key.Back) CloseInGameMenu(resume: true); else if (e.Key is Key.Enter or Key.Space or Key.Up or Key.Down or Key.Tab) return; e.Handled = true; return; }
+        if (DisplayOpen) { if (e.Key is Key.Escape or Key.Back) RevertDisplay(); else if (e.Key is Key.Enter or Key.Space or Key.Left or Key.Right or Key.Tab) return; e.Handled = true; return; }
         if (LaunchOpen) { if (e.Key is Key.Escape or Key.Back) CancelLaunch(); else if (e.Key is Key.Enter or Key.Space) return; e.Handled = true; return; }
         if (Keyboard.FocusedElement is TextBox && e.Key is Key.F or Key.P) return; // those letters are text there
         switch (e.Key)
@@ -652,6 +657,8 @@ public partial class MainWindow : Window
 
     private void GoBack()
     {
+        if (InGameOpen) { CloseInGameMenu(resume: true); return; }
+        if (DisplayOpen) { RevertDisplay(); return; }
         if (LaunchOpen) { CancelLaunch(); return; }
         Sfx.Play("back");
         if (OskOpen) { CloseOsk(); return; }
@@ -660,6 +667,7 @@ public partial class MainWindow : Window
         if (SettingsPage.Visibility == Visibility.Visible)
         {
             if (_langOpen) { _langOpen = false; Rebuild(0); return; }
+            if (_modesOpen) { _modesOpen = false; Rebuild(0); return; }
             CloseSettings();
             return;
         }
@@ -718,6 +726,7 @@ public partial class MainWindow : Window
     private void OnPad(GamepadButton button)
     {
         if (SplashActive) { Dispatcher.BeginInvoke(new Action(EndSplash)); return; }
+        if (_igOverlay is { } overlay) { Dispatcher.BeginInvoke(new Action(() => overlay.HandleButton(button))); return; } // the menu over the game is open
         if (_chatKeyboard is { } chatKeyboard) { Dispatcher.BeginInvoke(new Action(() => chatKeyboard.Handle(button))); return; } // the Steam chat is in front
         if (!IsActive)
         {
@@ -726,6 +735,7 @@ public partial class MainWindow : Window
                 Dispatcher.BeginInvoke(new Action(() => { Activate(); WindowFront.BringToFront(new System.Windows.Interop.WindowInteropHelper(this).Handle); }));
             return; // a game in front keeps its own controller input
         }
+        if (_gameInFront && !InGameOpen) return; // the launcher is only "active" for Windows; the screen belongs to the game
         Dispatcher.BeginInvoke(new Action(() =>
         {
             try { HandlePad(button); }
@@ -740,6 +750,28 @@ public partial class MainWindow : Window
     private void HandlePad(GamepadButton button)
     {
         {
+            if (InGameOpen)
+            {
+                if (button == GamepadButton.B) CloseInGameMenu(resume: true);
+                else if (button == GamepadButton.A) Press();
+                else if (Keyboard.FocusedElement is UIElement igFocused)
+                {
+                    var dir = button switch { GamepadButton.Up => FocusNavigationDirection.Up, GamepadButton.Down => FocusNavigationDirection.Down, _ => (FocusNavigationDirection?)null };
+                    if (dir is { } d) igFocused.MoveFocus(new TraversalRequest(d));
+                }
+                return;
+            }
+            if (DisplayOpen)
+            {
+                if (button == GamepadButton.B) RevertDisplay();
+                else if (button == GamepadButton.A) Press();
+                else if (Keyboard.FocusedElement is UIElement focused)
+                {
+                    var dir = button switch { GamepadButton.Left => FocusNavigationDirection.Left, GamepadButton.Right => FocusNavigationDirection.Right, _ => (FocusNavigationDirection?)null };
+                    if (dir is { } d) focused.MoveFocus(new TraversalRequest(d));
+                }
+                return;
+            }
             if (LaunchOpen)
             {
                 if (button == GamepadButton.B) CancelLaunch();
@@ -804,6 +836,12 @@ public partial class MainWindow : Window
         if (!FocusIsUsable()) { FocusContent(); if (!FocusIsUsable()) return; }
         var before = Keyboard.FocusedElement;
         if (SettingsEdge(direction)) return; // the options of a section keep the focus inside it
+        if (before is Button { Tag: "uiscale" } && direction is FocusNavigationDirection.Left or FocusNavigationDirection.Right)
+        {
+            var next = Cfg.UiScale + (direction == FocusNavigationDirection.Right ? 10 : -10);
+            if (next is >= 100 and <= 200) { StepUiScale(next - Cfg.UiScale); Sfx.Play("move"); }
+            return;
+        }
         if (TryMoveInSearch(direction)) { Sfx.Play("move"); return; }
         if ((_panel == "Audio" && ReferenceEquals(before, VolumeRow) || _panel == "Power" && ReferenceEquals(before, PowerFirst)) && direction is FocusNavigationDirection.Left or FocusNavigationDirection.Right)
         {

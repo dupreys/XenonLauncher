@@ -12,11 +12,13 @@ Launcher de jogos para Windows em **tela cheia, feito para o controle**. Reúne 
 - **Feito para o controle:** navegação completa com direcionais, **A/B/X/Y**, **LB/RB** (páginas da dock) e **LT/RT** (abas dentro da página). Dicas dos botões na tela, sons suaves e animações leves.
 - **Início em vitrine:** a arte do último jogo ocupa a tela, com os jogos recentes embaixo e uma dock flutuante (Início, Biblioteca, Pesquisar, Loja e Amigos). Abertura animada e tela de carregamento ao iniciar um jogo.
 - **Página do jogo:** descrição, desenvolvedora, gêneros, tempo de jogo, jogadores agora e galeria. **Jogar**, **Parar** e **Forçar fechamento** se o jogo travar ao abrir; favoritar, desinstalar e editar nome, capa, logo e wallpaper.
-- **Instalar, atualizar e baixar:** jogos da Epic e da GOG são baixados pelo próprio launcher, com progresso, pausar, retomar e cancelar; aviso de versão nova e botão **Atualizar**. A Steam abre a instalação no cliente dela.
+- **Instalar, atualizar e baixar:** jogos da Epic e da GOG são baixados pelo próprio launcher, em fila (um de cada vez, com Subir, Descer e Remover), com progresso, pausar, retomar e cancelar; aviso de versão nova e botão **Atualizar**. A Steam abre a instalação no cliente dela.
 - **Capas, wallpapers e logos automáticos** (com a chave do SteamGridDB), para a biblioteca inteira ficar com a mesma cara.
 - **Loja e Amigos da Steam:** ofertas, lançamentos e lista de desejos; quem está jogando agora, amigos online e **chat em tela cheia** com o teclado do launcher.
 - **Estatísticas:** tempo jogado por dia e por semana, e os jogos mais jogados, com a quantidade de horas.
 - **Menu rápido (Select ou avatar):** perfil, volume, rede (Wi-Fi e cabo), Downloads, Estatísticas, Configurações e energia (suspender, reiniciar, desligar, modo desktop e sair). Áudio com escolha de saída e atalho para fones Bluetooth.
+- **Opções de inicialização por jogo** (ex.: `-windowed`) e troca de **resolução da tela** com reversão automática em 15 segundos.
+- **Menu dentro do jogo:** segure Select + Start com um jogo aberto para abrir o menu do launcher por cima dele (inclusive no Modo Xbox).
 - **Notificações:** cartões que deslizam no canto da tela (download pronto, atualização, avisos) e um sino com o histórico.
 - **Modo desktop:** janela no estilo do Explorador de Arquivos do Windows 11, com tema claro/escuro, bandeja do sistema e as mesmas funções. **F11** alterna entre os dois modos.
 - **Atualização automática e notas de versão** dentro do launcher, com instalador simples.
@@ -43,7 +45,7 @@ Teclado: setas, Enter, Esc, F (favoritar), P (jogar), F5 (atualizar), PageUp/Pag
 
 Baixe o instalador `XenonLauncher-Setup-<versão>.exe` na aba **Releases** do GitHub, execute e siga o assistente (não precisa instalar o .NET). Depois, o launcher avisa quando houver versão nova e atualiza por dentro.
 
-Para publicar uma versão: `git tag v1.0.0 && git push origin v1.0.0` (ou Actions > Release > Run workflow para gerar só o instalador). O texto da release vem da seção `## v<versão>` do `NOTAS_PROJETOS.md`.
+Para publicar uma versão: `git tag v1.0.1 && git push origin v1.0.1` (ou Actions > Release > Run workflow para gerar só o instalador). O texto da release vem da seção `## v<versão>` do `NOTAS_PROJETOS.md`.
 
 ## Como rodar a partir do código
 
@@ -72,3 +74,5 @@ Os downloads da Epic usam o [Legendary](https://github.com/legendary-gl/legendar
 ## Licença
 
 MIT. Veja `LICENSE`.
+
+- **Quick Resume:** jogos abertos ficam pausados e aparecem na faixa "Jogos abertos" da Home; cards mostram "Atualização disponível" quando há update.

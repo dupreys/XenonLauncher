@@ -587,6 +587,23 @@
                                 <Border Visibility="{Binding BadgeVisibility}" Background="{Binding BadgeBrush}" CornerRadius="8" Padding="9,3" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,12,0,0">
                                     <TextBlock Text="{Binding BadgeText}" FontSize="13" FontWeight="Bold" Foreground="White"/>
                                 </Border>
+                                <StackPanel HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12,0,12,12" IsHitTestVisible="False">
+                                    <Border Visibility="{Binding PausedVisibility}" Background="#E6B8860B" CornerRadius="8" Padding="9,3" HorizontalAlignment="Left" Margin="0,0,0,6">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE769;" Style="{StaticResource Icon}" FontSize="13" Foreground="White" Margin="0,1,6,0"/>
+                                            <TextBlock Text="{Binding PausedText}" FontSize="13" FontWeight="Bold" Foreground="White"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Visibility="{Binding OpenVisibility}" Background="#E61E8E4E" CornerRadius="8" Padding="9,3" HorizontalAlignment="Left" Margin="0,0,0,6">
+                                        <TextBlock Text="{Binding OpenText}" FontSize="13" FontWeight="Bold" Foreground="White"/>
+                                    </Border>
+                                    <Border Visibility="{Binding UpdateVisibility}" Background="#F2E8730C" CornerRadius="8" Padding="9,3" HorizontalAlignment="Left">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE896;" Style="{StaticResource Icon}" FontSize="13" Foreground="White" Margin="0,1,6,0"/>
+                                            <TextBlock Text="{Binding UpdateText}" FontSize="13" FontWeight="Bold" Foreground="White"/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
                                 <TextBlock Text="&#xE735;" Style="{StaticResource Icon}" FontSize="24" Foreground="#FFD84D" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,14,0"
                                            Visibility="{Binding FavoriteVisibility}"/>
                             </Grid>

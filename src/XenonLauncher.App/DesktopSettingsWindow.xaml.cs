@@ -68,6 +68,7 @@ public partial class DesktopSettingsWindow : Window
         StartModeCard.Visibility = ModeSwitch.Available ? Visibility.Visible : Visibility.Collapsed;
         ShowStartMode();
         LanguageButton.Content = XenonLauncher.Core.Loc.NameOf(XenonLauncher.Core.Loc.Language);
+        ShowScreenMode();
         UpdateSizes();
         CheckUpdates.IsChecked = Cfg.CheckForUpdates;
         AutoDownload.IsChecked = Cfg.AutoUpdate;
@@ -159,6 +160,59 @@ public partial class DesktopSettingsWindow : Window
             menu.Items.Add(item);
         }
         menu.IsOpen = true;
+    }
+
+    private void ShowScreenMode()
+    {
+        var list = DisplayModes.List();
+        ScreenCard.Visibility = list.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        ScreenButton.Content = DisplayModes.Current()?.ToString() ?? "";
+    }
+
+    private void OnScreenMode(object sender, RoutedEventArgs e)
+    {
+        var current = DisplayModes.Current();
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = ScreenButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, MaxHeight = 420 };
+        foreach (var mode in DisplayModes.List())
+        {
+            var chosen = mode;
+            var item = new System.Windows.Controls.MenuItem { Header = mode.ToString(), IsChecked = mode == current, FontSize = 14 };
+            item.Click += (_, _) => ApplyScreenMode(chosen);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    // Tries the mode, then asks for confirmation for 15 seconds; no answer (or Reverter) brings the old mode back.
+    private void ApplyScreenMode(DisplayMode mode)
+    {
+        if (DisplayModes.Current() == mode) return;
+        if (!DisplayModes.Try(mode)) { DisplayModes.Revert(); Message.Text = AppTexts.T("O monitor não aceitou essa resolução."); return; }
+        var left = 15;
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16), FontSize = 14 };
+        string Line() => $"{mode}\n" + string.Format(AppTexts.T("Voltando à resolução anterior em {0} s se você não confirmar."), left);
+        text.Text = Line();
+        var keep = new Button { Content = AppTexts.T("Manter"), MinWidth = 96, Height = 32, Margin = new Thickness(0, 0, 8, 0) };
+        var back = new Button { Content = AppTexts.T("Reverter"), MinWidth = 96, Height = 32, IsDefault = true, IsCancel = true };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(keep); buttons.Children.Add(back);
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(new TextBlock { Text = AppTexts.T("Manter esta resolução?"), FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) });
+        panel.Children.Add(text); panel.Children.Add(buttons);
+        var dialog = new Window
+        {
+            Title = "XenonLauncher", Content = panel, Width = 420, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen, Topmost = true, ShowInTaskbar = false,
+        };
+        var kept = false;
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (_, _) => { if (--left <= 0) dialog.Close(); else text.Text = Line(); };
+        keep.Click += (_, _) => { kept = true; dialog.Close(); };
+        dialog.Closed += (_, _) => timer.Stop();
+        timer.Start();
+        dialog.ShowDialog();
+        if (kept) DisplayModes.Keep(mode); else DisplayModes.Revert();
+        ShowScreenMode();
     }
 
     private void ShowStartMode() => StartModeButton.Content = Cfg.StartMode == "Desktop" ? "Desktop" : "Tela cheia";

@@ -36,6 +36,7 @@ public partial class DesktopWindow : Window
     private readonly Dictionary<string, GameCard> _installed = new();
     private readonly Dictionary<string, GameCard> _missing = new();
     private readonly Dictionary<string, Run> _runs = new();
+    internal bool HasRunningGames => _runs.Count > 0;
     private readonly DispatcherTimer _runTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private bool _light;
     private bool _mica;
@@ -195,7 +196,9 @@ public partial class DesktopWindow : Window
             if (!_library.AnyStoreFound && _installed.Count == 0)
                 EmptyText.Text = "Não encontrei Steam, Epic nem GOG neste computador.";
             _ = DownloadArtAsync();
-            _ = GameUpdates.CheckAsync(_library, _installedGames, names => Say(names.Count == 1 ? $"{names[0]} tem uma atualização." : $"{names.Count} jogos têm atualização."));
+            Action<IReadOnlyList<string>> announceUpdates = names => Say(names.Count == 1 ? $"{names[0]} tem uma atualização." : $"{names.Count} jogos têm atualização.");
+            _ = GameUpdates.CheckAsync(_library, _installedGames, announceUpdates);
+            _ = GameUpdates.CheckSteamAsync(_library.SteamPath, _installedGames, announceUpdates);
         }
         finally { _refreshing = false; }
     }
@@ -560,7 +563,7 @@ public partial class DesktopWindow : Window
         if (card.Game.NotInstalled) { Install(card); return; }
         try
         {
-            _library.Launch(card.Game);
+            _library.Launch(card.Game, App.Settings.LaunchOptions.GetValueOrDefault(card.Key));
             var records = App.Settings.PlayRecords;
             if (!records.TryGetValue(card.Key, out var record)) records[card.Key] = record = new PlayRecord();
             record.LastPlayed = DateTimeOffset.Now;

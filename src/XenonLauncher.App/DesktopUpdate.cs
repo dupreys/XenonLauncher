@@ -40,6 +40,7 @@ public partial class DesktopSettingsWindow
                 var progress = new Progress<double>(p => UpdateText.Text = AppTexts.T("Baixando a atualização…") + $" {(int)(p * 100)}%");
                 if (!await AppUpdater.DownloadAsync(progress)) { UpdateText.Text = AppTexts.T("O download da atualização falhou. Tente de novo."); return; }
             }
+            if ((Owner as DesktopWindow)?.HasRunningGames == true) { UpdateText.Text = AppTexts.T("Feche o jogo aberto para instalar a atualização. Ela já está baixada."); return; }
             UpdateText.Text = AppTexts.T("Instalando a atualização. O XenonLauncher vai reabrir sozinho.");
             if (!AppUpdater.RunInstaller()) UpdateText.Text = AppTexts.T("Não consegui iniciar o instalador.");
         }
@@ -103,6 +104,7 @@ public partial class DesktopWindow
             StatusText.Text = AppTexts.T("Baixando a atualização…");
             if (!ready && !await AppUpdater.DownloadAsync(new Progress<double>(p => StatusText.Text = AppTexts.T("Baixando a atualização…") + $" {(int)(p * 100)}%")))
                 { StatusText.Text = AppTexts.T("O download da atualização falhou. Tente de novo."); return; }
+            if (_runs.Count > 0) { StatusText.Text = AppTexts.T("Feche o jogo aberto para instalar a atualização. Ela já está baixada."); return; }
             AppUpdater.RunInstaller();
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException) { }

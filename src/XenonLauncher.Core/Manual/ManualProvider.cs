@@ -32,7 +32,7 @@ public sealed class ManualProvider : IGameProvider
         return Task.FromResult<IReadOnlyList<Game>>(list);
     }
 
-    public void Launch(Game game)
+    public void Launch(Game game, string? extraArgs = null)
     {
         if (game.Source != ProviderName)
             throw new ArgumentException("Not a manually added game.", nameof(game));
@@ -45,6 +45,7 @@ public sealed class ManualProvider : IGameProvider
         {
             UseShellExecute = true,
             WorkingDirectory = Path.GetDirectoryName(exe)!,
+            Arguments = string.IsNullOrWhiteSpace(extraArgs) ? "" : extraArgs.Trim(),
         })?.Dispose();
     }
 

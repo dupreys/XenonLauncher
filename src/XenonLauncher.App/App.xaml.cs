@@ -23,7 +23,12 @@ public partial class App : Application
     {
         // One launcher at a time: opening it again brings the running one to the front (it may be hidden in the tray).
         // The Xbox full-screen experience always gets its own start.
-        if (!XboxMode.Active)
+        if (XboxMode.Active)
+        {
+            // Windows entered the Xbox full-screen experience: a launcher already running (maybe in desktop mode) goes to full screen too.
+            try { EventWaitHandle.OpenExisting("XenonLauncher.Fullscreen").Set(); } catch (Exception) { }
+        }
+        else
         {
             _instance = new Mutex(true, "XenonLauncher.SingleInstance", out var first);
             if (!first)
@@ -33,6 +38,15 @@ public partial class App : Application
                 return;
             }
             _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "XenonLauncher.Show");
+            var fullscreenSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "XenonLauncher.Fullscreen");
+            new Thread(() =>
+            {
+                while (fullscreenSignal.WaitOne()) Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (Current.MainWindow is DesktopWindow desktop) ModeSwitch.To("Fullscreen", desktop);
+                    else if (Current.MainWindow is { } window) { window.Show(); window.Activate(); }
+                }));
+            }) { IsBackground = true }.Start();
             var waiter = new Thread(() =>
             {
                 while (_showSignal.WaitOne()) Dispatcher.BeginInvoke(new Action(ShowRunningWindow));

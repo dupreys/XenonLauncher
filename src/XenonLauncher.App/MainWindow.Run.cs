@@ -20,6 +20,10 @@ public partial class MainWindow
         public bool Running;
         public int Misses;
         public bool Stopping;
+        public bool Suspended;   // frozen and muted: the launcher (or the in-game menu) is in front
+        public bool NoFreeze;    // anti-cheat: only muted
+        public bool WasFront;    // the game had the screen at least once
+        public DateTime ResumedAt = DateTime.MinValue;
     }
 
     private readonly Dictionary<string, GameRun> _runs = new();
@@ -34,16 +38,19 @@ public partial class MainWindow
         var folder = ProcessScope.Resolve(card.Game);
         if (folder is null) return; // without its folder the launcher cannot tell when the game is open: the button stays "Jogar"
         _runs[card.Key] = new GameRun { Card = card, Folder = folder };
+        _ = MakeRoomAsync(card.Key);
         UpdateTopmost(raise: false); // a game is starting: the launcher must not stay above it
         UpdatePlayButton();
+        BackgroundPad.SetActive(true);
         _runTimer.Start();
     }
 
     private void UpdatePlayButton()
     {
+        RefreshOpenShelf();
         if (_detail is not { } card) return;
         DetailPlay.Content = _runs.TryGetValue(card.Key, out var run)
-            ? (run.Stopping ? "Parando…" : run.Running ? "Parar" : DateTime.UtcNow - run.Started > TimeSpan.FromSeconds(8) ? "Forçar fechamento" : "Iniciando…")
+            ? (run.Stopping ? "Parando…" : run.Suspended ? "Continuar" : run.Running ? "Parar" : DateTime.UtcNow - run.Started > TimeSpan.FromSeconds(8) ? "Forçar fechamento" : "Iniciando…")
             : card.Game.NotInstalled ? "Instalar" : "Jogar";
     }
 
@@ -54,16 +61,26 @@ public partial class MainWindow
         try
         {
             var snapshot = _runs.Values.ToList();
-            if (snapshot.Count == 0) { _runTimer.Stop(); return; }
+            if (snapshot.Count == 0) { BackgroundPad.SetActive(false); _runTimer.Stop(); return; }
             var folders = snapshot.Select(r => r.Folder).Distinct().ToList();
             var open = await Task.Run(() => folders.ToDictionary(f => f, f => FindProcesses(f).Count > 0));
+            var (frontPid, frontPath) = await Task.Run(ForegroundProcess);
+            var launcherFront = frontPid == Environment.ProcessId;
 
             var backToLauncher = false;
             foreach (var run in snapshot)
             {
                 if (!_runs.ContainsKey(run.Card.Key)) continue;
                 var found = open[run.Folder];
-                if (found) { run.Misses = 0; run.Running = true; continue; }
+                if (found)
+                {
+                    run.Misses = 0; run.Running = true;
+                    var gameFront = frontPath is not null && ProcessScope.IsInside(run.Folder, frontPath);
+                    if (gameFront) run.WasFront = true;
+                    // The launcher came to the front while the game was running (Home, Alt+Tab, the shell): the game is paused and muted.
+                    else if (launcherFront && run.WasFront && !run.Suspended && !run.Stopping && DateTime.UtcNow - run.ResumedAt > TimeSpan.FromSeconds(6)) _ = SuspendRunAsync(run);
+                    continue;
+                }
                 if (run.Running)
                 {
                     if (++run.Misses >= 2) { _runs.Remove(run.Card.Key); PlayLog.Finish(run.Card, run.Started); backToLauncher = true; } // the game closed
@@ -76,6 +93,8 @@ public partial class MainWindow
                     Say($"{run.Card.Name} não abriu. Encerrei o que ficou travado.");
                 }
             }
+            _gameInFront = _runs.Values.Any(r => r.Running && !r.Suspended && frontPath is not null && ProcessScope.IsInside(r.Folder, frontPath));
+            BackgroundPad.SetActive(_runs.Count > 0); // the controller is read in the background while a game is open
             UpdatePlayButton();
             if (_runs.Count == 0) _runTimer.Stop();
             if (backToLauncher) { BringLauncherToFront(); _ = RefreshAsync(); } // new last-played and play time
@@ -84,15 +103,94 @@ public partial class MainWindow
         finally { _runBusy = false; }
     }
 
+    /// <summary>Freezes and mutes the game (the launcher or the in-game menu is in front).</summary>
+    private async Task SuspendRunAsync(GameRun run, bool announce = true)
+    {
+        if (run.Suspended) return;
+        run.Suspended = true;
+        _gameInFront = false;
+        var folder = run.Folder;
+        var firstTime = !run.NoFreeze;
+        XboxMode.Note($"Pausando {run.Card.Name}…");
+        var work = Task.Run(() =>
+        {
+            GameFreeze.Mute(folder, true); // silence first: a frozen game cannot answer the audio service
+            XboxMode.Note("Pausa: som cortado.");
+            if (GameFreeze.IsBlocked(folder)) { run.NoFreeze = true; return; }
+            GameFreeze.Suspend(folder);
+            XboxMode.Note("Pausa: processos congelados.");
+            GameFreeze.Trim(folder);
+            XboxMode.Note("Pausa: memória liberada.");
+        });
+        try { await work.WaitAsync(TimeSpan.FromSeconds(8)); }
+        catch (TimeoutException) { XboxMode.Note("Pausa: demorou mais de 8 s, seguindo sem esperar."); }
+        UpdatePlayButton();
+        if (run.NoFreeze) { if (firstTime) Say($"{run.Card.Name} usa anti-cheat: só silenciei, não dá para pausar."); }
+        else if (announce) Say($"{run.Card.Name} está pausado. Aperte Continuar para voltar.");
+    }
+
+    /// <summary>Unfreezes and unmutes the game; with <paramref name="toFront"/> its window gets the screen back.</summary>
+    private async Task ResumeRunAsync(GameRun run, bool toFront)
+    {
+        var folder = run.Folder;
+        XboxMode.Note($"Continuando {run.Card.Name}…");
+        run.Suspended = false;
+        run.ResumedAt = DateTime.UtcNow;
+        await Task.Run(() =>
+        {
+            GameFreeze.Resume(folder);
+            GameFreeze.Mute(folder, false);
+            if (!toFront) return;
+            // wait (up to 4 s) for the woken game's window to answer, then give it the screen
+            for (var i = 0; i < 20; i++)
+            {
+                IntPtr window = IntPtr.Zero;
+                foreach (var p in FindProcesses(folder))
+                {
+                    try { if (window == IntPtr.Zero && p.MainWindowHandle != IntPtr.Zero && p.Responding) window = p.MainWindowHandle; }
+                    catch (Exception) { }
+                    finally { p.Dispose(); }
+                }
+                if (window != IntPtr.Zero) { var handle = window; Dispatcher.Invoke(() => WindowFront.BringToFront(handle)); break; }
+                Thread.Sleep(200);
+            }
+        });
+        UpdateTopmost(raise: false);
+        UpdatePlayButton();
+    }
+
+    private bool _gameInFront;
+
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+
+    private static (int Pid, string? Path) ForegroundProcess()
+    {
+        var window = GetForegroundWindow();
+        if (window == IntPtr.Zero) return (0, null);
+        GetWindowThreadProcessId(window, out var pid);
+        return ((int)pid, ImagePath((int)pid));
+    }
+
+    /// <summary>Gives every paused game back its sound and its life (the launcher is closing).</summary>
+    private void ReleasePausedGames()
+    {
+        foreach (var run in _runs.Values.Where(r => r.Suspended).ToList())
+        {
+            GameFreeze.Resume(run.Folder);
+            GameFreeze.Mute(run.Folder, false);
+            run.Suspended = false;
+        }
+    }
+
     /// <summary>A game was closed: the launcher comes back in front.</summary>
-    private void BringLauncherToFront()
+    private void BringLauncherToFront(bool attachInput = true)
     {
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Show();
         Topmost = true; // above whatever is left on screen even if Windows is slow to hand over the focus
         Topmost = false;
         Activate();
-        WindowFront.BringToFront(new WindowInteropHelper(this).Handle);
+        WindowFront.BringToFront(new WindowInteropHelper(this).Handle, attachInput);
         RefreshWindowBounds();
         // the game may still be handing the screen back (resolution change): fix the window once more a moment later
         var later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
@@ -113,6 +211,7 @@ public partial class MainWindow
     private async Task ForceStopAsync(GameRun run)
     {
         if (run.Stopping) return;
+        if (run.Suspended) await ResumeRunAsync(run, toFront: false); // its mute must not outlive it
         run.Stopping = true;
         UpdatePlayButton();
         var folder = run.Folder;
@@ -126,6 +225,7 @@ public partial class MainWindow
     private async Task StopGameAsync(GameRun run)
     {
         if (run.Stopping) return;
+        if (run.Suspended) await ResumeRunAsync(run, toFront: false); // a frozen game cannot answer a polite close
         run.Stopping = true;
         UpdatePlayButton();
         try

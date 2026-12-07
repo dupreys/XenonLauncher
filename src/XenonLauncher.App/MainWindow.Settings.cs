@@ -22,6 +22,7 @@ public partial class MainWindow
 {
     private string _section = "System";
     private int _rowIndex;
+    private bool _modesOpen; // the list of screen modes is open in place of the System rows
     private bool _langOpen; // the language list is open in place of the Interface rows
     private UIElement? _settingsOrigin;
 
@@ -39,14 +40,12 @@ public partial class MainWindow
     // scale the whole interface by the same factor, so it looks the same everywhere and never overflows.
     private const double DesignWidth = 1920, DesignHeight = 1080;
 
-    private const double TvFactor = 1.2;
-
     private void ApplyScale()
     {
         if (ActualWidth < 100 || ActualHeight < 100) return;
         var scale = Math.Min(ActualWidth / DesignWidth, ActualHeight / DesignHeight);
-        if (Cfg.TvMode) scale *= TvFactor; // bigger text, icons and margins: everything grows together
-        scale = Math.Clamp(scale, 0.5, 2.5);
+        scale *= Cfg.UiScale / 200.0; // Escala da interface: 200% is the size the screens were drawn for, 100% is half of it
+        scale = Math.Clamp(scale, 0.35, 2.5);
         if (Math.Abs(scale - 1) < 0.02) scale = 1; // exactly the design size: no transform, sharpest text
         Root.LayoutTransform = scale == 1 ? Transform.Identity : new ScaleTransform(scale, scale);
     }
@@ -85,6 +84,15 @@ public partial class MainWindow
         Sfx.Enabled = Cfg.UiSounds;
         Sfx.SetVolume(Cfg.UiVolume);
         ApplyScale();
+    }
+
+    private void StepUiScale(int delta)
+    {
+        Cfg.UiScale = Math.Clamp(Cfg.UiScale + delta, 100, 200);
+        App.Store.Save(Cfg);
+        ApplyScale();
+        FitTiles();
+        Rebuild(_rowIndex);
     }
 
     private void SaveSort()
@@ -134,6 +142,7 @@ public partial class MainWindow
     {
         _section = tag;
         _langOpen = false;
+        _modesOpen = false;
         SecSystem.IsChecked = tag == "System";
         SecInterface.IsChecked = tag == "Interface";
         SecIntegrations.IsChecked = tag == "Integrations";
@@ -233,6 +242,14 @@ public partial class MainWindow
 
     private void BuildSystem()
     {
+        if (_modesOpen) { BuildModeList(); return; }
+        if (DisplayModes.List().Count > 1)
+            AddRow("Resolução da tela", "Muda a resolução e a taxa de atualização do monitor principal. Você tem 15 segundos para confirmar; sem resposta, volta ao que era.", Text(DisplayModes.Current()?.ToString() ?? ""), () =>
+            {
+                _modesOpen = true;
+                var all = DisplayModes.List();
+                Rebuild(Math.Max(0, all.FindIndex(m => m == DisplayModes.Current())));
+            });
         Toggle("Relógio de 12 horas", "Mostra o horário como 3:20 PM em vez de 15:20.", () => Cfg.Clock12Hour, v => Cfg.Clock12Hour = v, UpdateClock);
         AddRow("Abrir a pasta de dados", "Configurações, notificações e imagens do XenonLauncher.", Glyph(""), () =>
         {
@@ -259,6 +276,17 @@ public partial class MainWindow
         BuildUpdateRows();
         var version = typeof(App).Assembly.GetName().Version;
         AddRow("Versão", "XenonLauncher", Text(version is null ? "" : $"{version.Major}.{version.Minor}.{version.Build}"), null);
+    }
+
+    private void BuildModeList()
+    {
+        var current = DisplayModes.Current();
+        foreach (var mode in DisplayModes.List())
+        {
+            var chosen = mode;
+            AddRow(mode.ToString(), null, mode == current ? Glyph("\uE73E") : null, () => { _modesOpen = false; TryDisplayMode(chosen); });
+        }
+        AddRow("Voltar", "Volta para as opções de Sistema.", null, () => { _modesOpen = false; Rebuild(0); });
     }
 
     /// <summary>Submenu of the "Idioma" row: one row per language (the current one is marked) and a way back.</summary>
@@ -300,7 +328,9 @@ public partial class MainWindow
         Toggle("Mostrar jogos não instalados", "Nas abas Steam, Epic e GOG da Biblioteca, mostra também os jogos da conta que ainda não estão neste computador.", () => Cfg.ShowNotInstalled, v => Cfg.ShowNotInstalled = v, () => _ = RefreshNotInstalledAsync());
         Toggle("Mostrar as dicas dos botões", "Os botões do controle no canto inferior direito.", () => Cfg.ShowHints, v => Cfg.ShowHints = v, ShowHints);
         Toggle("Travar o mouse", "Ligado: o cursor some e o launcher responde só ao controle e ao teclado.", () => Cfg.MouseLocked, v => Cfg.MouseLocked = v, ApplyMouseMode);
-        Toggle("Modo TV", "Aumenta fontes, ícones e margens para jogar de longe, no sofá.", () => Cfg.TvMode, v => Cfg.TvMode = v, () => { ApplyScale(); FitTiles(); });
+        AddRow("Escala da interface", "Tamanho de textos, menus e cards: 100% para monitores pequenos, 200% para TV. ◀ ▶ ajusta.", Text(Cfg.UiScale + "%"), () => StepUiScale(Cfg.UiScale >= 200 ? -100 : 10));
+        ((Button)SetRows.Children[^1]).Tag = "uiscale";
+        Toggle("Menu dentro do jogo", "Segure Select + Start por 1 segundo com um jogo aberto: o jogo é pausado, sem som, e o menu do XenonLauncher abre. Funciona também no Modo Xbox.", () => Cfg.InGameMenu, v => Cfg.InGameMenu = v);
         Toggle("Sons de navegação", "Um clique leve ao mover o foco e outro ao confirmar.", () => Cfg.UiSounds, v => Cfg.UiSounds = v, ApplyLook);
         if (Cfg.UiSounds)
             AddRow("Volume dos sons", "Altura dos cliques da interface.", Text($"{(int)Math.Round(Cfg.UiVolume * 100)}%"), () =>

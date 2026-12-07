@@ -1,12 +1,14 @@
 using System.IO;
 using XenonLauncher.Core;
 using XenonLauncher.Core.Epic;
+using XenonLauncher.Core.Steam;
 
 namespace XenonLauncher.App;
 
 /// <summary>
-/// Installed games that have a newer build: Epic (Legendary compares versions) and GOG games the launcher installed itself.
-/// Steam updates its games by itself. Checked after the library loads, at most every 6 hours.
+/// Installed games that have a newer build: Epic (Legendary compares versions), GOG games the launcher installed itself and Steam games
+/// with an update waiting in the Steam client (read from its manifests, so it is cheap and checked often). Epic and GOG are checked after the
+/// library loads, at most every 6 hours.
 /// </summary>
 internal static class GameUpdates
 {
@@ -27,6 +29,36 @@ internal static class GameUpdates
         bool removed;
         lock (Gate) removed = Keys.Remove(GameSorter.Key(game));
         if (removed) System.Windows.Application.Current?.Dispatcher.BeginInvoke(new Action(() => Changed?.Invoke()));
+    }
+
+    private static IReadOnlyList<Game> _steamInstalled = Array.Empty<Game>();
+
+    /// <summary>Steam games with an update waiting. Reads only manifest files, so it can run as often as the library loads (and again every
+    /// half minute with the games from the last call).</summary>
+    public static async Task CheckSteamAsync(string? steamPath, IReadOnlyList<Game>? installed, Action<IReadOnlyList<string>>? announce)
+    {
+        if (steamPath is null) return;
+        if (installed is not null) _steamInstalled = installed.Where(g => g.Source == "Steam").ToList();
+        var games = _steamInstalled;
+        if (games.Count == 0) return;
+        var pending = await Task.Run(() => SteamDownloads.PendingUpdates(steamPath));
+        var found = games.Where(g => pending.Contains(g.Id)).ToDictionary(GameSorter.Key, g => g.Name);
+        List<string> fresh;
+        bool changed;
+        lock (Gate)
+        {
+            var before = Keys.Where(k => k.StartsWith("Steam:", StringComparison.Ordinal)).ToHashSet();
+            fresh = found.Where(f => !before.Contains(f.Key)).Select(f => f.Value).ToList();
+            changed = !before.SetEquals(found.Keys);
+            Keys.RemoveWhere(k => k.StartsWith("Steam:", StringComparison.Ordinal));
+            foreach (var key in found.Keys) Keys.Add(key);
+        }
+        if (!changed) return;
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+        {
+            Changed?.Invoke();
+            if (fresh.Count > 0) announce?.Invoke(fresh);
+        }));
     }
 
     /// <summary>Looks for updates; <paramref name="announce"/> gets the names of games that newly have one.</summary>
@@ -61,7 +93,7 @@ internal static class GameUpdates
             lock (Gate)
             {
                 fresh = found.Where(f => !Keys.Contains(f.Key)).Select(f => f.Value).ToList();
-                Keys.Clear();
+                Keys.RemoveWhere(k => !k.StartsWith("Steam:", StringComparison.Ordinal));
                 foreach (var key in found.Keys) Keys.Add(key);
             }
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(new Action(() =>

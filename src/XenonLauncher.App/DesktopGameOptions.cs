@@ -15,6 +15,8 @@ public partial class DesktopWindow
 {
     private readonly Dictionary<string, int?> _gridIds = new();
 
+    private static bool Core_EpicHasArgs(GameCard card) => XenonLauncher.Core.Epic.Legendary.IsDownloaded && XenonLauncher.Core.Epic.Legendary.IsInstalledByLegendary(card.Game.Id);
+
     private void OnGameOptionsClick(object sender, RoutedEventArgs e)
     {
         if (_selected is not { } card) return;
@@ -51,7 +53,33 @@ public partial class DesktopWindow
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var title = new TextBlock { Text = card.Name, FontSize = 22, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-        root.Children.Add(title);
+        var head = new StackPanel();
+        head.Children.Add(title);
+        root.Children.Add(head);
+
+        // Launch options: extra arguments added when the game starts
+        head.Children.Add(Soft(card.Game.Source == "Epic" && !Core_EpicHasArgs(card) ? "Opções de inicialização (Epic: só funcionam em jogos instalados pelo Xenon)" : "Opções de inicialização", 13, new Thickness(0, 14, 0, 4)));
+        var launchRow = new Grid();
+        launchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        launchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var launchBox = new TextBox { Text = App.Settings.LaunchOptions.GetValueOrDefault(card.Key) ?? "", Height = 34, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(0, 0, 8, 0), ToolTip = "-windowed -novid" };
+        launchBox.SetResourceReference(TextBox.BackgroundProperty, "DHover");
+        launchBox.SetResourceReference(TextBox.ForegroundProperty, "DText");
+        launchBox.SetResourceReference(TextBox.BorderBrushProperty, "DStroke");
+        launchBox.SetResourceReference(TextBox.CaretBrushProperty, "DText");
+        var saveLaunch = Btn("Salvar opções", "DAccentButton");
+        saveLaunch.Margin = new Thickness(0);
+        saveLaunch.Click += (_, _) =>
+        {
+            var value = new string(launchBox.Text.Where(c => !char.IsControl(c)).ToArray()).Trim();
+            if (value.Length == 0) App.Settings.LaunchOptions.Remove(card.Key); else App.Settings.LaunchOptions[card.Key] = value;
+            App.Store.Save(App.Settings);
+            saveLaunch.Content = AppTexts.T("Salvo");
+        };
+        launchBox.TextChanged += (_, _) => saveLaunch.Content = AppTexts.T("Salvar opções");
+        Grid.SetColumn(saveLaunch, 1);
+        launchRow.Children.Add(launchBox); launchRow.Children.Add(saveLaunch);
+        head.Children.Add(launchRow);
 
         // Name
         var nameRow = new Grid { Margin = new Thickness(0, 14, 0, 0) };

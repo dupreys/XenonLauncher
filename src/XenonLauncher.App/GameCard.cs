@@ -89,6 +89,35 @@ public sealed class GameCard : INotifyPropertyChanged
 
     public bool IsFavorite => App.Settings.Favorites.Contains(Key);
 
+    // ---- States shown on the tile: update available / paused by Quick Resume / running ----
+    private bool _paused;
+    private bool _open;
+
+    public Visibility UpdateVisibility => !Game.NotInstalled && GameUpdates.Has(Game) ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility PausedVisibility => _paused ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility OpenVisibility => _open && !_paused ? Visibility.Visible : Visibility.Collapsed;
+
+    public string UpdateText => XenonLauncher.Core.AppTexts.T("Atualização disponível");
+
+    public string PausedText => XenonLauncher.Core.AppTexts.T("Pausado");
+
+    public string OpenText => XenonLauncher.Core.AppTexts.T("Aberto");
+
+    public bool IsPaused => _paused;
+
+    public bool IsOpen => _open;
+
+    public void RefreshUpdate() => Raise(nameof(UpdateVisibility));
+
+    public void SetRunState(bool open, bool paused)
+    {
+        if (_open == open && _paused == paused) return;
+        _open = open; _paused = paused;
+        Raise(nameof(IsOpen)); Raise(nameof(IsPaused)); Raise(nameof(PausedVisibility)); Raise(nameof(OpenVisibility));
+    }
+
     public Visibility FavoriteVisibility => IsFavorite ? Visibility.Visible : Visibility.Collapsed;
 
     public ImageSource? Cover => _cover;

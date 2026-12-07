@@ -30,7 +30,7 @@ public sealed class SteamProvider : IGameProvider
     /// If Steam is not running it is started minimized in the background ("-silent"), so its window does not
     /// cover LiteLauncher and the launcher is what you see again when the game closes.
     /// </summary>
-    public void Launch(Game game)
+    public void Launch(Game game, string? extraArgs = null)
     {
         if (game.Source != ProviderName || !game.Id.All(char.IsDigit))
             throw new ArgumentException("Not a Steam game.", nameof(game));
@@ -38,11 +38,11 @@ public sealed class SteamProvider : IGameProvider
         var exe = _steamPath is null ? null : Path.Combine(_steamPath, "steam.exe");
         if (exe is not null && File.Exists(exe) && !IsRunning("steam"))
         {
-            Process.Start(new ProcessStartInfo(exe, $"-silent -applaunch {game.Id}") { UseShellExecute = false })?.Dispose();
+            Process.Start(new ProcessStartInfo(exe, $"-silent -applaunch {game.Id}" + (string.IsNullOrWhiteSpace(extraArgs) ? "" : " " + extraArgs.Trim())) { UseShellExecute = false })?.Dispose();
             return;
         }
 
-        Process.Start(new ProcessStartInfo($"steam://rungameid/{game.Id}") { UseShellExecute = true })?.Dispose();
+        Process.Start(new ProcessStartInfo(string.IsNullOrWhiteSpace(extraArgs) ? $"steam://rungameid/{game.Id}" : $"steam://run/{game.Id}//{Uri.EscapeDataString(extraArgs.Trim())}/") { UseShellExecute = true })?.Dispose();
     }
 
     private static bool IsRunning(string processName)

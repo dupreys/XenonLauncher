@@ -30,6 +30,18 @@ internal static class XboxMode
         }
     }
 
+    /// <summary>Writes a line to the same log whatever the mode (used for the pause of games, to find what was frozen).</summary>
+    public static void Note(string text)
+    {
+        try
+        {
+            Directory.CreateDirectory(SettingsStore.DefaultDirectory);
+            if (File.Exists(LogPath) && new FileInfo(LogPath).Length > 200 * 1024) File.Delete(LogPath);
+            File.AppendAllText(LogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {text}\n");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     /// <summary>Writes the line only the first time this key is seen in this run.</summary>
     public static void LogOnce(string key, string text)
     {

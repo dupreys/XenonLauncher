@@ -22,6 +22,14 @@ public static class SteamDownloads
     private const int UpdatePaused = 512;
     private const int UpdateStarted = 1024;
 
+    /// <summary>The game's page in the Steam library (where its Update button is).</summary>
+    public static string PageUri(string appId)
+    {
+        if (string.IsNullOrEmpty(appId) || !appId.All(char.IsAsciiDigit))
+            throw new ArgumentException("Not a Steam app id.", nameof(appId));
+        return $"steam://nav/games/details/{appId}";
+    }
+
     public static string InstallUri(string appId)
     {
         if (string.IsNullOrEmpty(appId) || !appId.All(char.IsAsciiDigit))
@@ -107,6 +115,37 @@ public static class SteamDownloads
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         return list.Values.OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    /// <summary>Installed games with an update waiting that Steam has not started yet ("Atualização na fila" in its library): their app ids.</summary>
+    public static HashSet<string> PendingUpdates(string steamPath)
+    {
+        var result = new HashSet<string>();
+        try
+        {
+            foreach (var library in SteamLibraryReader.GetLibraryFolders(steamPath))
+            {
+                var steamapps = Path.Combine(library, "steamapps");
+                if (!Directory.Exists(steamapps)) continue;
+                foreach (var manifest in Directory.EnumerateFiles(steamapps, "appmanifest_*.acf"))
+                {
+                    try
+                    {
+                        var state = VdfParser.Parse(File.ReadAllText(manifest))["AppState"];
+                        if (state is null) continue;
+                        var appId = state.GetString("appid");
+                        if (string.IsNullOrWhiteSpace(appId) || !appId.All(char.IsAsciiDigit)) continue;
+                        var flags = state.GetLong("StateFlags");
+                        // installed, an update is required, and Steam is not downloading it right now (Downloads shows those)
+                        if ((flags & FullyInstalled) != 0 && (flags & UpdateRequired) != 0 && (flags & (UpdateRunning | UpdateStarted)) == 0) result.Add(appId);
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return result;
     }
 
     public static string FormatBytes(long bytes)

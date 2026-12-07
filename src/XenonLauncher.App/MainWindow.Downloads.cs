@@ -124,6 +124,12 @@ public partial class MainWindow : IDownloadHost
         }
 
         if (d.Kind == "steam") Make("Pausar ou cancelar na Steam", "steam:open");
+        else if (d.Kind == "queue")
+        {
+            Make("Subir", d.Key + ":up", d.QueueIndex > 0);
+            Make("Descer", d.Key + ":down", d.QueueIndex < d.QueueCount - 1);
+            Make("Remover", d.Key + ":remove");
+        }
         else
         {
             if (d.Kind == "epic" || d.CanPause || d.Paused) Make(d.Paused ? "Retomar" : "Pausar", d.Kind + ":pause", d.CanPause);
@@ -142,6 +148,9 @@ public partial class MainWindow : IDownloadHost
             case "pause": App.Downloads.TogglePause(parts[0]); break;
             case "cancel": App.Downloads.Cancel(parts[0]); break;
             case "open": App.Downloads.OpenSteamDownloads(); break;
+            case "up" or "down" or "remove" when parts[0] == "queue" && int.TryParse(parts[1], out var qid):
+                if (parts[^1] == "remove") App.Downloads.RemoveQueued(qid); else App.Downloads.MoveQueued(qid, parts[^1] == "up" ? -1 : 1);
+                break;
         }
     }
 }

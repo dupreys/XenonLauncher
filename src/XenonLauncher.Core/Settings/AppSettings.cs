@@ -88,8 +88,11 @@ public sealed class AppSettings
     public bool OledBlack { get; set; }
     public double UiVolume { get; set; } = 0.5;
 
-    /// <summary>"Modo TV": larger text and wider margins, for playing from the couch.</summary>
-    public bool TvMode { get; set; }
+    /// <summary>Size of the full-screen interface in percent, 100 to 200 (200 is the size the screens were drawn for: good on a TV; 100 fits a small monitor).</summary>
+    public int UiScale { get; set; } = 150;
+
+    /// <summary>Select + Start held while a game is open shows the launcher's menu over it.</summary>
+    public bool InGameMenu { get; set; } = true;
 
     // General
     public bool StartFullscreen { get; set; }
@@ -146,6 +149,9 @@ public sealed class AppSettings
 
     /// <summary>Per-game name/cover/background chosen by the user, keyed by "Source:Id".</summary>
     public Dictionary<string, GameOverride> GameOverrides { get; set; } = new();
+
+    /// <summary>Launch options per game ("Source:Id" -> extra arguments), added when the game starts.</summary>
+    public Dictionary<string, string> LaunchOptions { get; set; } = new();
 
     /// <summary>Finished play sessions (newest last), for the play time screen. Capped, see <see cref="PlayHistory.MaxSessions"/>.</summary>
     public List<PlaySession> PlaySessions { get; set; } = new();
@@ -228,7 +234,9 @@ public sealed class AppSettings
         SteamWebApiKey = string.IsNullOrWhiteSpace(SteamWebApiKey) ? null : SteamWebApiKey.Trim();
         SteamGridDbApiKey = string.IsNullOrWhiteSpace(SteamGridDbApiKey) ? null : SteamGridDbApiKey.Trim();
         if (LibrarySort is not ("Recent" or "Name" or "Size")) LibrarySort = "Recent";
+        UiScale = Math.Clamp((int)Math.Round(UiScale / 10.0) * 10, 100, 200);
         GameOverrides ??= new();
+        LaunchOptions = (LaunchOptions ?? new()).Where(p => !string.IsNullOrWhiteSpace(p.Key) && !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => new string(p.Value.Where(c => !char.IsControl(c)).ToArray()).Trim(), StringComparer.Ordinal);
         PlayRecords ??= new();
         HiddenGames = (HiddenGames ?? new()).Where(p => !string.IsNullOrWhiteSpace(p.Key)).ToDictionary(p => p.Key, p => p.Value ?? p.Key, StringComparer.Ordinal);
         Language = Language is "en" or "pt-BR" or "es" ? Language : null;

@@ -51,6 +51,7 @@ public partial class MainWindow
             Say("Baixando a atualização…");
             if (!await AppUpdater.DownloadAsync(progress)) { Say("O download da atualização falhou. Tente de novo."); return; }
         }
+        if (_runs.Count > 0) { Say("Feche o jogo aberto para instalar a atualização. Ela já está baixada."); return; }
         Say("Instalando a atualização. O XenonLauncher vai reabrir sozinho.");
         if (!AppUpdater.RunInstaller()) Say("Não consegui iniciar o instalador.");
     }

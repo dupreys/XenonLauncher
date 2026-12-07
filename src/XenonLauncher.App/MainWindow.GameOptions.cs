@@ -54,10 +54,39 @@ public partial class MainWindow
     {
         _gpCts?.Cancel();
         GpHint.Visibility = mode == "hint" ? Visibility.Visible : Visibility.Collapsed;
+        GpLaunchPanel.Visibility = mode == "launch" ? Visibility.Visible : Visibility.Collapsed;
         GpNamePanel.Visibility = mode == "name" ? Visibility.Visible : Visibility.Collapsed;
         GpArtPanel.Visibility = mode == "art" ? Visibility.Visible : Visibility.Collapsed;
         GpAchPanel.Visibility = mode == "ach" ? Visibility.Visible : Visibility.Collapsed;
         if (mode != "art") GpArtResults.Children.Clear();
+    }
+
+    // ---- Launch options ---------------------------------------------------------------------------------------------
+
+    private void OnGpLaunch(object sender, RoutedEventArgs e)
+    {
+        if (_detail is not { } card) return;
+        ShowGpMode("launch");
+        GpLaunchBox.Text = App.Settings.LaunchOptions.GetValueOrDefault(card.Key) ?? "";
+        GpLaunchHint.Text = card.Game.Source == "Epic" && !(Legendary.IsDownloaded && Legendary.IsInstalledByLegendary(card.Game.Id))
+            ? "Na Epic, as opções só valem para jogos instalados pelo Xenon."
+            : "Argumentos extras ao abrir o jogo, por exemplo -windowed -novid.";
+        GpLaunchBox.Focus();
+    }
+
+    private void OnGpLaunchSave(object sender, RoutedEventArgs e)
+    {
+        if (_detail is not { } card) return;
+        var value = new string(GpLaunchBox.Text.Where(c => !char.IsControl(c)).ToArray()).Trim();
+        if (value.Length == 0) App.Settings.LaunchOptions.Remove(card.Key); else App.Settings.LaunchOptions[card.Key] = value;
+        App.Store.Save(App.Settings);
+        Say(value.Length == 0 ? "Opções de inicialização removidas." : "Opções de inicialização salvas.");
+    }
+
+    private void OnGpLaunchClear(object sender, RoutedEventArgs e)
+    {
+        GpLaunchBox.Text = "";
+        OnGpLaunchSave(sender, e);
     }
 
     // ---- Name ---------------------------------------------------------------------------------------------------------

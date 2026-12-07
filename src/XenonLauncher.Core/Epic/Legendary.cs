@@ -302,9 +302,9 @@ public static class Legendary
         InstalledGames().Any(g => string.Equals(g.AppName, appName, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Starts a game installed by Legendary (it checks the account's ownership first).</summary>
-    public static void Launch(string appName)
+    public static void Launch(string appName, string? extraArgs = null)
     {
-        var psi = new ProcessStartInfo(Exe, $"launch {appName}")
+        var psi = new ProcessStartInfo(Exe, $"launch {appName}" + (string.IsNullOrWhiteSpace(extraArgs) ? "" : " " + extraArgs.Trim()))
         {
             UseShellExecute = false,
             CreateNoWindow = true,

@@ -162,11 +162,11 @@ public sealed class EpicProvider : IGameProvider
     }
 
     /// <summary>Launches through the Epic launcher so ownership checks, cloud saves and overlays still work.</summary>
-    public void Launch(Game game)
+    public void Launch(Game game, string? extraArgs = null)
     {
         if (game.Source != ProviderName) throw new ArgumentException("Not an Epic game.", nameof(game));
 
-        if (Legendary.IsDownloaded && Legendary.IsInstalledByLegendary(game.Id)) { Legendary.Launch(game.Id); return; }
+        if (Legendary.IsDownloaded && Legendary.IsInstalledByLegendary(game.Id)) { Legendary.Launch(game.Id, extraArgs); return; }
 
         var uri = LaunchUri(game);
         var exe = FindLauncherExe();

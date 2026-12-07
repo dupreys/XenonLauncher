@@ -64,7 +64,7 @@ public sealed class GogProvider : IGameProvider
     public static string? LaunchArguments(IReadOnlyDictionary<string, string?> values) =>
         values.TryGetValue("launchParam", out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
 
-    public void Launch(Game game)
+    public void Launch(Game game, string? extraArgs = null)
     {
         if (game.Source != ProviderName) throw new ArgumentException("Not a GOG game.", nameof(game));
 
@@ -79,6 +79,7 @@ public sealed class GogProvider : IGameProvider
             WorkingDirectory = entry is not null && entry.TryGetValue("workingDir", out var dir) && Directory.Exists(dir) ? dir : Path.GetDirectoryName(exe)!,
         };
         if (entry is not null && LaunchArguments(entry) is { } args) start.Arguments = args;
+        if (!string.IsNullOrWhiteSpace(extraArgs)) start.Arguments = (start.Arguments + " " + extraArgs.Trim()).Trim();
         Process.Start(start)?.Dispose();
     }
 

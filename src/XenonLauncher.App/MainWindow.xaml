@@ -156,6 +156,23 @@
 
             <!-- Recent games -->
             <StackPanel VerticalAlignment="Bottom" Margin="0,0,0,196">
+                <!-- Quick Resume: games that are open or paused -->
+                <StackPanel x:Name="OpenShelf" Visibility="Collapsed" Margin="0,0,0,8">
+                    <TextBlock Text="Jogos abertos" FontSize="26" FontWeight="SemiBold" Foreground="{StaticResource TextSoft}" Margin="96,0,0,0"/>
+                    <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False" Margin="56,0,0,0">
+                        <ItemsControl x:Name="OpenRow" Focusable="False" Margin="40,14,80,0">
+                            <ItemsControl.Resources><sys:Double x:Key="TileSize">150</sys:Double></ItemsControl.Resources>
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource GameTile}" Click="OnOpenClick" Loaded="OnCardLoaded" GotKeyboardFocus="OnItemFocus"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
                 <TextBlock Text="Recentes" FontSize="26" FontWeight="SemiBold" Foreground="{StaticResource TextSoft}" Margin="96,0,0,0"/>
                 <ScrollViewer x:Name="RecentScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False" Margin="56,0,0,0">
                     <ItemsControl x:Name="RecentRow" Focusable="False" Margin="40,14,80,0">
@@ -384,6 +401,9 @@
                             <Button x:Name="GpMenuName" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpName">
                                 <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoPencil}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuNameText" Text="Editar informações" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
                             </Button>
+                            <Button x:Name="GpMenuLaunch" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpLaunch">
+                                <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoPencil}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuLaunchText" Text="Opções de inicialização" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
+                            </Button>
                             <Button x:Name="GpMenuCover" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpCover">
                                 <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoImage}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuCoverText" Text="Alterar capa" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
                             </Button>
@@ -407,6 +427,16 @@
                             <Grid>
                                 <TextBlock x:Name="GpHint" FontSize="22" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap" VerticalAlignment="Top"
                                            Text="Escolha uma opção ao lado."/>
+
+                                <StackPanel x:Name="GpLaunchPanel" Visibility="Collapsed">
+                                    <TextBlock Text="Opções de inicialização" FontSize="20" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBox x:Name="GpLaunchBox" FontSize="26" Padding="14,10" Margin="0,8,0,10" MaxLength="200" Background="{StaticResource Surface}" Foreground="White" CaretBrush="White" BorderBrush="#40FFFFFF"/>
+                                    <TextBlock x:Name="GpLaunchHint" FontSize="18" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap" Margin="0,0,0,18" Text="Argumentos extras ao abrir o jogo, por exemplo -windowed -novid."/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="GpLaunchSave" Style="{StaticResource ToolButton}" Content="Salvar opções" Click="OnGpLaunchSave" Height="64"/>
+                                        <Button x:Name="GpLaunchClear" Style="{StaticResource ToolButton}" Content="Limpar" Click="OnGpLaunchClear" Margin="14,0,0,0" Height="64"/>
+                                    </StackPanel>
+                                </StackPanel>
 
                                 <StackPanel x:Name="GpNamePanel" Visibility="Collapsed">
                                     <TextBlock Text="Nome do jogo" FontSize="20" Foreground="{StaticResource TextMuted}"/>
@@ -691,6 +721,40 @@
         </Grid>
 
         <!-- "Abrindo em 5 segundos": countdown before the game starts -->
+        <Grid x:Name="InGamePanel" Grid.RowSpan="2" Visibility="Collapsed" Panel.ZIndex="96"
+              KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.TabNavigation="Contained">
+            <Grid.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#F506080C" Offset="0"/>
+                    <GradientStop Color="#E606080C" Offset="0.45"/>
+                    <GradientStop Color="#CC06080C" Offset="1"/>
+                </LinearGradientBrush>
+            </Grid.Background>
+            <StackPanel Width="520" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="120,0,0,0">
+                <TextBlock Text="XENON" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Ring}" Margin="0,0,0,6"/>
+                <TextBlock x:Name="IgTitle" FontSize="40" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,4"/>
+                <TextBlock Text="Jogo pausado" FontSize="20" Foreground="{StaticResource TextMuted}" Margin="0,0,0,26"/>
+                <Button x:Name="IgResume" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="resume" Click="OnInGameAction" Content="Continuar o jogo"/>
+                <Button x:Name="IgLibrary" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="library" Click="OnInGameAction" Content="Voltar à biblioteca"/>
+                <Button x:Name="IgClose" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="close" Click="OnInGameAction" Content="Fechar o jogo"/>
+                <Button x:Name="IgKill" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="kill" Click="OnInGameAction" Content="Forçar fechamento"/>
+                <Button x:Name="IgSleep" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="sleep" Click="OnInGameAction" Content="Suspender"/>
+                <Button x:Name="IgRestart" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="restart" Click="OnInGameAction" Content="Reiniciar"/>
+                <Button x:Name="IgShutdown" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="shutdown" Click="OnInGameAction" Content="Desligar"/>
+                <TextBlock Text="A seleciona  ·  B continua o jogo" FontSize="18" Foreground="{StaticResource TextMuted}" Margin="4,10,0,0"/>
+            </StackPanel>
+        </Grid>
+        <Grid x:Name="DisplayConfirm" Grid.RowSpan="2" Visibility="Collapsed" Background="#F206080C" Panel.ZIndex="95"
+              KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.TabNavigation="Contained">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="900">
+                <TextBlock Text="Manter esta resolução?" FontSize="40" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center"/>
+                <TextBlock x:Name="DisplayCount" FontSize="22" Foreground="#C8FFFFFF" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,18,0,0"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,40,0,0">
+                    <Button x:Name="DisplayRevert" Style="{StaticResource DialogButton}" Content="Reverter" Click="OnDisplayRevert" Margin="0,0,16,0"/>
+                    <Button x:Name="DisplayKeep" Style="{StaticResource DialogButton}" Content="Manter" Click="OnDisplayKeep"/>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
         <Grid x:Name="LaunchDialog" Grid.RowSpan="2" Visibility="Collapsed" Background="#FF06080C" Panel.ZIndex="90"
               KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.TabNavigation="Contained">
             <Image x:Name="LaunchBackdrop" Stretch="UniformToFill" Opacity="0.30" IsHitTestVisible="False"/>

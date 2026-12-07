@@ -210,6 +210,7 @@ public partial class MainWindow
         if (_detail is null) return;
         if (_runs.TryGetValue(_detail.Key, out var run))
         {
+            if (run.Suspended) { _ = ResumeRunAsync(run, toFront: true); return; } // "Continuar"
             if (run.Running) _ = StopGameAsync(run);   // "Parar"
             if (!run.Stopping) _ = ForceStopAsync(run); // "Iniciando…" / "Forçar fechamento": the game did not open
             return;

@@ -25,7 +25,7 @@ internal interface IDownloadHost
 
 /// <param name="Kind">"epic", "gog" or "steam": what the buttons act on.</param>
 internal sealed record DownloadEntry(string Key, string Kind, string Source, string Name, string State, long Done, long Total, bool Indeterminate,
-                                   double Speed = 0, double EtaSeconds = 0, bool CanPause = false, bool Paused = false, bool IsUpdate = false)
+                                   double Speed = 0, double EtaSeconds = 0, bool CanPause = false, bool Paused = false, bool IsUpdate = false, int QueueIndex = -1, int QueueCount = 0)
 {
     public double Fraction => Total > 0 ? Math.Clamp((double)Done / Total, 0, 1) : 0;
 }
@@ -65,6 +65,13 @@ internal sealed class DownloadCenter
         public CancellationTokenSource Cancel { get; } = new();
     }
 
+    private sealed record QueueItem(int Id, GameCard Card, bool Update);
+
+    // Epic and GOG downloads run one at a time: whatever is asked meanwhile waits here, in order (the user can move or remove them).
+    private readonly List<QueueItem> _queue = new();
+    private int _queueId;
+    private bool _running;
+
     private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private IDownloadHost? _host;
@@ -73,6 +80,7 @@ internal sealed class DownloadCenter
     private IReadOnlyList<DownloadInfo> _steam = Array.Empty<DownloadInfo>();
     private bool _polling;
     private int _ticks;
+    private int _updateTicks;
     private DateTime _changedAt = DateTime.MinValue;
 
     /// <summary>Raised on the interface thread when the list or a number changed.</summary>
@@ -82,6 +90,10 @@ internal sealed class DownloadCenter
     {
         // Steam's manifests are read every second while something runs or the window is in front, and now and then otherwise.
         if (_epic is not null || _gog is not null || _steam.Count > 0 || (_host?.HostActive ?? false) || ++_ticks % 8 == 0) await PollSteamAsync();
+        // Steam games with an update waiting are looked for again every half minute (it only reads the manifests).
+        if (++_updateTicks % 30 == 0 && _host is { } host)
+            _ = GameUpdates.CheckSteamAsync(host.Library.SteamPath, null, names =>
+                host.Notify("Atualização disponível", names.Count == 1 ? $"{names[0]} tem uma atualização." : $"{names.Count} jogos têm atualização: {string.Join(", ", names.Take(3))}."));
     };
 
     public void Attach(IDownloadHost host)
@@ -105,7 +117,7 @@ internal sealed class DownloadCenter
         Changed?.Invoke();
     }
 
-    public bool Busy => _epic is not null || _gog is not null;
+    public bool Busy => _running || _epic is not null || _gog is not null || _queue.Count > 0;
 
     // ---- The list --------------------------------------------------------------------------------------------------
 
@@ -121,6 +133,11 @@ internal sealed class DownloadCenter
             list.Add(new DownloadEntry("gog", "gog", "GOG", gj.Name,
                 gj.Control.Paused ? "Pausado" : gj.Total == 0 ? gj.Phase : gj.IsUpdate ? "Atualizando" : "Baixando",
                 gj.Done, gj.Total, gj.Total == 0, CanPause: gj.CanPause && gj.Total > 0, Paused: gj.Control.Paused, IsUpdate: gj.IsUpdate));
+        for (var i = 0; i < _queue.Count; i++)
+        {
+            var q = _queue[i];
+            list.Add(new DownloadEntry("queue:" + q.Id, "queue", q.Card.Game.Source, q.Card.Name, "Na fila", 0, 0, true, IsUpdate: q.Update, QueueIndex: i, QueueCount: _queue.Count));
+        }
         foreach (var d in _steam)
             list.Add(new DownloadEntry("steam:" + d.AppId, "steam", "Steam", d.Name,
                 d.Status == DownloadStatus.Paused ? "Pausado" : d.Status == DownloadStatus.Waiting ? "Na fila" : d.IsUpdate ? "Atualizando" : "Baixando",
@@ -142,6 +159,62 @@ internal sealed class DownloadCenter
         if (kind == "epic" && _epic is { } ec) { ec.CancelAll(); Say($"Cancelando o download de {ec.Name}…"); }
         else if (kind == "gog" && _gog is { } gc) { gc.Control.Resume(); gc.Cancel.Cancel(); Say($"Cancelando o download de {gc.Name}…"); }
         Raise();
+    }
+
+    /// <summary>Moves a waiting download up (-1) or down (+1) in the queue.</summary>
+    public void MoveQueued(int id, int delta)
+    {
+        var i = _queue.FindIndex(q => q.Id == id);
+        var j = i + delta;
+        if (i < 0 || j < 0 || j >= _queue.Count) return;
+        (_queue[i], _queue[j]) = (_queue[j], _queue[i]);
+        Raise();
+    }
+
+    public void RemoveQueued(int id)
+    {
+        var i = _queue.FindIndex(q => q.Id == id);
+        if (i < 0) return;
+        Say($"{_queue[i].Card.Name} saiu da fila.");
+        _queue.RemoveAt(i);
+        Raise();
+    }
+
+    private void Enqueue(GameCard card, bool update)
+    {
+        if (_queue.Any(q => q.Card.Key == card.Key) || _epic?.Name == card.Name || _gog?.Name == card.Name)
+        {
+            Say($"{card.Name} já está na fila ou baixando. Veja em Downloads.");
+            return;
+        }
+        _queue.Add(new QueueItem(++_queueId, card, update));
+        if (_running) Say($"{card.Name} entrou na fila de downloads.");
+        Raise();
+        if (!_running) StartNext();
+    }
+
+    private void StartNext()
+    {
+        if (_running || _queue.Count == 0) return;
+        var next = _queue[0];
+        _queue.RemoveAt(0);
+        _running = true;
+        _ = RunQueuedAsync(next);
+    }
+
+    private async Task RunQueuedAsync(QueueItem item)
+    {
+        try
+        {
+            if (item.Card.Game.Source == "Epic") await RunEpicAsync(item.Card, item.Update);
+            else await RunGogAsync(item.Card, item.Update);
+        }
+        finally
+        {
+            _running = false;
+            Raise();
+            StartNext();
+        }
     }
 
     public void OpenSteamDownloads() => OpenShell("steam://open/downloads");
@@ -226,8 +299,7 @@ internal sealed class DownloadCenter
     {
         switch (card.Game.Source)
         {
-            case "Epic": _ = RunEpicAsync(card, update: false); break;
-            case "GOG": _ = RunGogAsync(card, update: false); break;
+            case "Epic": case "GOG": Enqueue(card, update: false); break;
             default:
                 try { Process.Start(new ProcessStartInfo(SteamDownloads.InstallUri(card.Game.Id)) { UseShellExecute = true })?.Dispose(); }
                 catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or ArgumentException) { Say("Não consegui abrir a Steam. Ela está instalada?"); return; }
@@ -238,13 +310,21 @@ internal sealed class DownloadCenter
         }
     }
 
-    /// <summary>Updates an installed game: Epic (Legendary) and GOG games the launcher installed itself. Steam updates by itself.</summary>
+    /// <summary>Updates an installed game: Epic (Legendary), GOG games the launcher installed itself, and Steam (which is asked to start the update it has waiting).</summary>
     public void Update(GameCard card)
     {
         switch (card.Game.Source)
         {
-            case "Epic": _ = RunEpicAsync(card, update: true); break;
-            case "GOG": _ = RunGogAsync(card, update: true); break;
+            case "Epic": case "GOG": Enqueue(card, update: true); break;
+            case "Steam":
+                // Steam opens (or comes to the front) already on the game's page, where its Update button is.
+                try { Process.Start(new ProcessStartInfo(SteamDownloads.PageUri(card.Game.Id)) { UseShellExecute = true })?.Dispose(); }
+                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or ArgumentException) { Say("Não consegui abrir a Steam. Ela está instalada?"); return; }
+                Notify("Steam", $"Abri a página de {card.Name} na Steam. Clique em Atualizar por lá.");
+                Say($"Abri a página de {card.Name} na Steam. Clique em Atualizar por lá.");
+                _ = PollSteamAsync();
+                _ = GameUpdates.CheckSteamAsync(_host?.Library.SteamPath, null, null);
+                break;
         }
     }
 
@@ -252,7 +332,6 @@ internal sealed class DownloadCenter
 
     private async Task RunEpicAsync(GameCard card, bool update)
     {
-        if (_epic is not null) { Say("Já há um download da Epic em andamento. Veja em Downloads."); return; }
         var game = card.Game;
         var job = _epic = new EpicJob { Name = card.Name, IsUpdate = update };
         Raise();
@@ -368,7 +447,6 @@ internal sealed class DownloadCenter
 
     private async Task RunGogAsync(GameCard card, bool update)
     {
-        if (_gog is not null) { Say("Já há um download da GOG em andamento. Veja em Downloads."); return; }
         if (_host is not { } host) return;
         var tokens = await host.Library.FreshGogTokensAsync();
         if (tokens is null) { if (!update) OpenGogFallback(card); else Say("Entre na sua conta da GOG em Configurações para atualizar."); return; }

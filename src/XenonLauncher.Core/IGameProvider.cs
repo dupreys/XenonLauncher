@@ -13,5 +13,6 @@ public interface IGameProvider
 
     Task<IReadOnlyList<Game>> GetGamesAsync(CancellationToken cancellationToken = default);
 
-    void Launch(Game game);
+    /// <summary>Starts the game; <paramref name="extraArgs"/> are the launch options the user set for it (null or empty: none).</summary>
+    void Launch(Game game, string? extraArgs = null);
 }

@@ -39,8 +39,9 @@ public sealed class Gamepad : IDisposable
     public event Action? Activity;
 
     private bool _anyDown;
+    private int _missed;
 
-    /// <summary>Select + Start held together for about a second and a half (works even when no window has focus).</summary>
+    /// <summary>Select + Start held together for one second (works even when no window has focus).</summary>
     public event Action? ComboHeld;
 
     /// <summary>Select + B held together for two seconds: opens the launcher's menu over a running game.</summary>
@@ -50,7 +51,7 @@ public sealed class Gamepad : IDisposable
     private DateTime? _menuComboStart;
     private bool _menuComboFired;
 
-    private static readonly TimeSpan ComboHold = TimeSpan.FromMilliseconds(1500);
+    private static readonly TimeSpan ComboHold = TimeSpan.FromMilliseconds(1000);
     private DateTime? _comboStart;
     private bool _comboFired;
 
@@ -66,7 +67,34 @@ public sealed class Gamepad : IDisposable
 
     private void Poll()
     {
-        if (!TryReadXInput(out var pad) && !TryReadJoystick(out pad)) return;
+        var viaXInput = TryReadXInput(out var pad);
+        // With a game in front XInput hears nothing: the HID reports read in the background (BackgroundPad) are added.
+        var background = BackgroundPad.Current;
+        if (!viaXInput && !TryReadJoystick(out pad))
+        {
+            if (!background.Any)
+            {
+                if (XboxMode.Active && ++_missed == 200) XboxMode.Log("Nenhum controle respondeu (XInput e joystick) nos primeiros segundos.");
+                return;
+            }
+            pad = default;
+        }
+        if (background.Any)
+        {
+            pad.A |= background.A; pad.B |= background.B; pad.X |= background.X; pad.Y |= background.Y;
+            pad.LeftShoulder |= background.LeftShoulder; pad.RightShoulder |= background.RightShoulder;
+            pad.Select |= background.View; pad.Start |= background.Menu;
+            pad.Up |= background.Up; pad.Down |= background.Down; pad.Left |= background.Left; pad.Right |= background.Right;
+            pad.LeftTrigger |= background.LeftTrigger; pad.RightTrigger |= background.RightTrigger;
+            if (XboxMode.Active) XboxMode.LogOnce("bgpad", "Entrada do controle chegou pela leitura em segundo plano.");
+        }
+        if (XboxMode.Active)
+        {
+            XboxMode.LogOnce("pad", "Controle lido por " + (viaXInput ? "XInput" : "joystick (winmm)") + ".");
+            if (pad.Select) XboxMode.LogOnce("select", "Botão Select/View recebido.");
+            if (pad.Start) XboxMode.LogOnce("start", "Botão Start/Menu recebido.");
+            if (pad.Select && pad.Start) XboxMode.LogOnce("both", "Select + Start juntos recebidos.");
+        }
 
         var any = pad.A || pad.B || pad.X || pad.Y || pad.Start || pad.Select || pad.LeftShoulder || pad.RightShoulder || pad.Up || pad.Down || pad.Left || pad.Right;
         if (any && !_anyDown) Activity?.Invoke();
