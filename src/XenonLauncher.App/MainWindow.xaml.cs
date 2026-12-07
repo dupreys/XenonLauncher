@@ -1,0 +1,830 @@
+using System.ComponentModel;
+using System.IO;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using XenonLauncher.Core;
+
+namespace XenonLauncher.App;
+
+public partial class MainWindow : Window
+{
+    private enum SortMode { Recent, Name, Size }
+
+    private static readonly string[] SortNames = { "Jogado pela última vez", "Alfabética", "Tamanho em disco" };
+    private static readonly (string Source, string Label)[] Filters =
+    {
+        ("", "Todas as lojas"), ("Steam", "Steam"), ("Epic", "Epic Games Store"), ("GOG", "GOG"), ("Manual", "Adicionados por mim"),
+    };
+
+    private readonly LibraryService _library = new();
+    private readonly Gamepad _pad = new();
+    private DateTime _lastActivatedRefresh = DateTime.UtcNow;
+    private DateTime _deactivatedAt = DateTime.MinValue;
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _hintTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+    private readonly Dictionary<string, GameCard> _cards = new();
+    private List<GameCard> _all = new();
+
+    private string _page = "Home";
+    private string _tab = "Installed";
+    private SortMode _sort = SortMode.Recent;
+    private int _filter;
+    private bool _refreshing;
+    private GameCard? _hero;
+    private GameCard? _focused;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        // The game page always fills the screen with the wallpaper (UniformToFill), like the Home: no Wallpaper.Attach here.
+        PrepareFullscreen();
+        PrepareSplash();
+        HookToasts();
+        // The grid scrolls itself with room around the focused tile (the default scroll puts it flush against the edge and its zoom gets cut).
+        LibraryGrid.RequestBringIntoView += (_, e) => e.Handled = true;
+        PadBringIntoView(StoreContent);
+        PadBringIntoView(FriendsContent);
+        AppsPanel.RequestBringIntoView += (_, e) => e.Handled = true;
+        _clock.Tick += (_, _) => UpdateClock();
+        _hintTimer.Tick += (_, _) => { _hintTimer.Stop(); ShowHints(); };
+        _pad.ButtonPressed += OnPad;
+    }
+
+    /// <summary>When a card is scrolled into view, also bring the space around it, so the zoomed focus ring is not cut by the edge.</summary>
+    private static void PadBringIntoView(FrameworkElement host)
+    {
+        var busy = false;
+        host.RequestBringIntoView += (_, e) =>
+        {
+            if (busy || e.TargetObject is not FrameworkElement target || target == host) return;
+            e.Handled = true;
+            busy = true;
+            try
+            {
+                // a card in the first rows: go back to the very top so the heading above it shows again
+                if (host.Parent is ScrollViewer scroll && target.TranslatePoint(new Point(0, 0), host).Y < 220) { scroll.ScrollToTop(); return; }
+                target.BringIntoView(new Rect(-20, -20, target.ActualWidth + 40, target.ActualHeight + 40));
+            }
+            finally { busy = false; }
+        };
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        _sort = App.Settings.LibrarySort switch { "Name" => SortMode.Name, "Size" => SortMode.Size, _ => SortMode.Recent };
+        ApplyLook();
+        SizeChanged += (_, _) => ApplyScale();
+        ApplyScale();
+        if (LibraryGrid.Parent is FrameworkElement tileHost) tileHost.SizeChanged += (_, _) => FitTiles();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+        HookWindowBounds();
+        ShowHints();
+        _clock.Start();
+        // Coming back to the launcher (after a game, or after Steam/Epic) reads the library again, at most every 20 seconds.
+        Deactivated += (_, _) => _deactivatedAt = DateTime.UtcNow;
+        Activated += (_, _) =>
+        {
+            // A brief loss of focus (the taskbar flashing, a notification) is not "coming back": only a real absence reads the library again.
+            if ((DateTime.UtcNow - _lastActivatedRefresh).TotalSeconds < 90 || (DateTime.UtcNow - _deactivatedAt).TotalSeconds < 5 || !IsLoaded) return;
+            _lastActivatedRefresh = DateTime.UtcNow;
+            _ = RefreshAsync();
+        };
+        _pad.Start();
+        if (XboxMode.Active) XboxMode.Log("XenonLauncher aberto pelo Modo Xbox.");
+        ShowPage("Home");
+        _ = InitPanelsAsync();
+        StartDownloadWatch();
+        _ = StartUpdateWatchAsync();
+        GameUpdates.Changed += OnGameUpdatesChanged;
+        InitRunWatch();
+        _ = PrefetchStoreAsync();
+        StartCacheCleanup();
+        InitSearch();
+        await RefreshAsync();
+    }
+
+    private void OnGameUpdatesChanged() { if (_detail is { } card) UpdateUpdateButton(card); }
+
+    private void OnDisplayChanged(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(new Action(() => { RefreshWindowBounds(); ApplyScale(); }), DispatcherPriority.Background);
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+        GameUpdates.Changed -= OnGameUpdatesChanged;
+        _clock.Stop();
+        RestoreTaskbar();
+        _pad.Dispose();
+    }
+
+    // ---- Pages ---------------------------------------------------------------------------------
+
+    private void ShowPage(string page)
+    {
+        ClosePanel(false);
+        CloseDetails(false);
+        CloseSettings(false);
+        var previousTab = _tab;
+        if (page == "Search") { if (_tab != "Search") _tabBeforeSearch = _tab; _tab = "Search"; page = "Library"; }
+        else if (_tab == "Search") _tab = _tabBeforeSearch;
+        var changed = _page != page || previousTab != _tab;
+        _page = page;
+        HomePage.Visibility = page == "Home" ? Visibility.Visible : Visibility.Collapsed;
+        LibraryPage.Visibility = page == "Library" ? Visibility.Visible : Visibility.Collapsed;
+        StorePage.Visibility = page == "Store" ? Visibility.Visible : Visibility.Collapsed;
+        FriendsPage.Visibility = page == "Friends" ? Visibility.Visible : Visibility.Collapsed;
+        NavHome.IsChecked = page == "Home";
+        NavLibrary.IsChecked = page == "Library" && _tab != "Search";
+        NavSearch.IsChecked = page == "Library" && _tab == "Search";
+        NavStore.IsChecked = page == "Store";
+        NavFriends.IsChecked = page == "Friends";
+        if (page == "Library") ApplyLibraryView();
+        if (changed)
+            Motion.Enter(page switch { "Home" => HomePage, "Library" => LibraryPage, "Store" => StorePage, _ => FriendsPage }, 16, 300, fade: false);
+        if (page == "Store") _ = ShowStoreAsync();
+        if (page == "Friends") _ = ShowFriendsAsync();
+        Dispatcher.BeginInvoke(new Action(FocusContent), DispatcherPriority.Loaded);
+    }
+
+    private void OnNavClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleButton { Tag: string page }) ShowPage(page);
+    }
+
+    private Button? FirstRecentTile() =>
+        RecentRow.ItemContainerGenerator.ContainerFromIndex(0) is DependencyObject box ? FirstButton(box) : null;
+
+    private void FocusContent()
+    {
+        UIElement? target = _page == "Home" ? FirstRecentTile() : (_tab switch
+        {
+            "Installed" => TabInstalled,
+            "Apps" => TabApps,
+            "Manual" => TabManual,
+            "Search" => NavSearch,
+            "Recent" => TabRecent,
+            "Steam" => TabSteam,
+            "Epic" => TabEpic,
+            "GOG" => TabGog,
+            _ => TabFavorites,
+        });
+        if (_page == "Store") target = _storeTab switch { "Deals" => StoreTabDeals, "Wish" => StoreTabWish, _ => StoreTabBrowse };
+        else if (_page == "Friends") target = NavFriends;
+        (target ?? (_page == "Home" ? NavHome : NavLibrary)).Focus();
+    }
+
+    // ---- Library data -----------------------------------------------------------------------------
+
+    private async Task RefreshAsync()
+    {
+        if (_refreshing) return;
+        _refreshing = true;
+        List<Game> games;
+        try
+        {
+            games = await _library.LoadAsync();
+            Reconcile(games);
+            EmptyText.Text = "Nenhum jogo encontrado ainda.";
+            HeroEmptyArt.Data = (Geometry)FindResource("IcoPad");
+            Rebuild();
+            RefocusSoon();
+            TrackLibrary();
+            _ = GameUpdates.CheckAsync(_library, games, OnGamesWithUpdate);
+            _ = RefreshNotInstalledAsync();
+            if (!_library.AnyStoreFound && games.Count == 0)
+                { EmptyText.Text = "Não encontrei Steam, Epic nem GOG neste computador."; HeroEmptyArt.Data = (Geometry)FindResource("IcoAlert"); }
+        }
+        finally { _refreshing = false; } // the lists are ready: what follows (web pictures) must not make an install wait
+    }
+
+    /// <summary>Keeps the same card for the same game (its pictures stay loaded), adds new games and drops the ones that are gone.</summary>
+    private void Reconcile(List<Game> games)
+    {
+        var seen = new HashSet<string>();
+        var list = new List<GameCard>(games.Count);
+        foreach (var game in games)
+        {
+            var key = GameSorter.Key(game);
+            if (!seen.Add(key)) continue;
+            if (_cards.TryGetValue(key, out var card)) card.Update(game);
+            else _cards[key] = card = new GameCard(game);
+            list.Add(card);
+        }
+        foreach (var gone in _cards.Keys.Where(k => !seen.Contains(k)).ToList()) _cards.Remove(gone);
+        _all = list;
+        SyncDetail();
+    }
+
+    private IEnumerable<GameCard> ByRecent() =>
+        _all.OrderByDescending(c => c.LastPlayed ?? DateTimeOffset.MinValue).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase);
+
+    private string _homeSig = "";
+
+    private void Rebuild()
+    {
+        var recent = ByRecent().ToList();
+
+        // Home: the last game played fills the big card; the next ones go to the side list and to the row below.
+        var hero = recent.FirstOrDefault();
+        SetHero(hero);
+        var next = recent.Skip(1).Take(3).ToList();
+        foreach (var c in next) c.EnsureCoverLoaded();
+        var row = recent.Take(14).ToList();
+        // Same games as before: keep the tiles (and the controller focus) instead of building them again.
+        var sig = string.Join(",", next.Select(c => c.Key)) + "|" + string.Join(",", row.Select(c => c.Key));
+        if (sig != _homeSig || NextList.ItemsSource is null)
+        {
+            _homeSig = sig;
+            string? keep = Keyboard.FocusedElement is FrameworkElement { DataContext: GameCard fc } fe && fe.IsDescendantOf(HomePage) && fe != HeroButton ? fc.Key : null;
+            NextList.ItemsSource = next;
+            RecentRow.ItemsSource = row;
+            if (keep is not null)
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    var card = row.FirstOrDefault(c => c.Key == keep);
+                    if (card is not null && RecentRow.ItemContainerGenerator.ContainerFromItem(card) is DependencyObject box && FirstButton(box) is { } b) b.Focus();
+                    else EnsureFocus();
+                }), DispatcherPriority.Loaded);
+        }
+
+        if (_page == "Library") ApplyLibraryView();
+    }
+
+    private void SetHero(GameCard? card)
+    {
+        var changed = !ReferenceEquals(_hero, card);
+        if (_hero is not null) _hero.PropertyChanged -= OnHeroChanged;
+        _hero = card;
+        HeroButton.Visibility = Visibility.Collapsed; // the Home has no buttons: A on a cover opens the game, Start plays it
+        HeroEmpty.Visibility = card is null ? Visibility.Visible : Visibility.Collapsed;
+        if (card is null) return;
+        card.PropertyChanged += OnHeroChanged;
+        card.EnsureWideLoaded();
+        card.EnsureCoverLoaded();
+        HeroTitle.Text = card.Name;
+        card.EnsureLogoLoaded();
+        UpdateHeroLogo(card);
+        HeroAction.Text = card.LastPlayed is null ? "Jogar" : "Voltar a jogar";
+        HeroImage.Source = card.Wide ?? card.Cover;
+        UpdateHeroMeta(card);
+        ApplyHeroLook(HeroImage.Source, changed);
+    }
+
+    /// <summary>The logo replaces the title when the game has one that loaded; otherwise the name stays as text.</summary>
+    private void UpdateHeroLogo(GameCard card)
+    {
+        var logo = card.Logo;
+        HeroLogo.Source = logo;
+        HeroLogo.Visibility = logo is null ? Visibility.Collapsed : Visibility.Visible;
+        HeroTitle.Visibility = logo is null ? Visibility.Visible : Visibility.Collapsed;
+        System.Windows.Automation.AutomationProperties.SetName(HeroLogo, card.Name);
+    }
+
+    private void OnHeroChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not GameCard card) return;
+        if (e.PropertyName is nameof(GameCard.Wide) or nameof(GameCard.Cover))
+        {
+            HeroImage.Source = card.Wide ?? card.Cover;
+            ApplyHeroLook(HeroImage.Source, false);
+        }
+        else if (e.PropertyName == nameof(GameCard.Logo)) UpdateHeroLogo(card);
+        else if (e.PropertyName is nameof(GameCard.LastPlayedText) or nameof(GameCard.AchText)) UpdateHeroMeta(card);
+    }
+
+    // ---- Library page -----------------------------------------------------------------------------
+
+    private void OnTabClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleButton { Tag: string tab }) SelectTab(tab);
+    }
+
+    private void SelectTab(string tab)
+    {
+        var changed = _tab != tab;
+        _tab = tab;
+        ApplyLibraryView(); // no animation here: fading a whole page of tiles made every tab change heavy
+    }
+
+    private void ApplyLibraryView()
+    {
+        if (_page == "Library")
+        {
+            NavSearch.IsChecked = _tab == "Search";
+            NavLibrary.IsChecked = _tab != "Search";
+        }
+        TabInstalled.IsChecked = _tab == "Installed";
+        TabRecent.IsChecked = _tab == "Recent";
+        TabFavorites.IsChecked = _tab == "Favorites";
+        TabSteam.IsChecked = _tab == "Steam";
+        TabEpic.IsChecked = _tab == "Epic";
+        TabGog.IsChecked = _tab == "GOG";
+        TabApps.IsChecked = _tab == "Apps";
+        TabManual.IsChecked = _tab == "Manual";
+        TabSteam.Visibility = TabEpic.Visibility = Visibility.Visible;
+        TabGog.Visibility = GogTabVisible() ? Visibility.Visible : Visibility.Collapsed;
+        if (_tab == "GOG" && !GogTabVisible()) _tab = "Installed";
+        var recentView = _tab == "Recent";
+        var appsView = _tab == "Apps";
+        var searchView = _tab == "Search";
+        SearchHost.Visibility = searchView ? Visibility.Visible : Visibility.Collapsed;
+        AddGameButton.Visibility = _tab == "Manual" ? Visibility.Visible : Visibility.Collapsed;
+        Toolbar.Visibility = Visibility.Visible;
+        FilterButton.Visibility = recentView || appsView || searchView || _tab == "Manual" || IsStoreTab(_tab) ? Visibility.Collapsed : Visibility.Visible;
+        SortButton.Visibility = recentView || appsView || searchView ? Visibility.Collapsed : Visibility.Visible;
+        LibraryGrid.Visibility = recentView || appsView ? Visibility.Collapsed : Visibility.Visible;
+        RecentList.Visibility = recentView ? Visibility.Visible : Visibility.Collapsed;
+        AppsPanel.Visibility = appsView ? Visibility.Visible : Visibility.Collapsed;
+        if (appsView)
+        {
+            LibraryEmpty.Visibility = Visibility.Collapsed;
+            RebuildApps();
+            return;
+        }
+        FilterText.Text = Filters[_filter].Label;
+        SortText.Text = SortNames[(int)_sort];
+
+        if (recentView)
+        {
+            var played = ByRecent().Where(c => c.LastPlayed is { } t && t.Year > 2000).ToList();
+            BuildRecentList(played);
+            CountText.Text = Count(played.Count);
+            LibraryEmpty.Visibility = played.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            LibraryEmpty.Text = "Você ainda não jogou nada por aqui.";
+            LibraryEmptyArt.Data = (Geometry)FindResource("IcoLibrary");
+            return;
+        }
+
+        if (searchView)
+        {
+            var query = SearchBox.Text.Trim();
+            var found = new List<GameCard>();
+            if (query.Length > 0)
+                found = _all.Concat(_notInstalled).GroupBy(c => c.Key).Select(g => g.First())
+                    .Where(c => NameMatches(c.Name, query))
+                    .OrderBy(c => c.Name.StartsWith(query, StringComparison.CurrentCultureIgnoreCase) ? 0 : 1)
+                    .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            SetGrid(found);
+            CountText.Text = query.Length == 0 ? "" : Count(found.Count);
+            LibraryEmpty.Visibility = found.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            LibraryEmptyArt.Data = (Geometry)FindResource("IcoSearch");
+            LibraryEmpty.Text = query.Length == 0 ? "Aperte Y para digitar o nome de um jogo." : $"Nenhum jogo encontrado para \"{query}\".";
+            return;
+        }
+
+        IEnumerable<GameCard> items = _all;
+        if (_tab == "Favorites") items = items.Where(c => c.IsFavorite);
+        if (_tab == "Manual") items = items.Where(c => c.Game.Source == "Manual");
+        if (IsStoreTab(_tab))
+        {
+            // The store's tab: the games installed from it first (in the chosen order), then the ones the account owns but are not installed.
+            items = items.Where(c => c.Game.Source == _tab);
+        }
+        else if (Filters[_filter].Source.Length > 0) items = items.Where(c => c.Game.Source == Filters[_filter].Source);
+        var shown = (_sort switch
+        {
+            SortMode.Name => items.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase),
+            SortMode.Size => items.OrderByDescending(c => c.Game.SizeOnDisk).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase),
+            _ => items.OrderByDescending(c => c.LastPlayed ?? DateTimeOffset.MinValue).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase),
+        }).ToList();
+        if (IsStoreTab(_tab)) shown.AddRange(_notInstalled.Where(c => c.Game.Source == _tab));
+        SetGrid(shown);
+        CountText.Text = Count(shown.Count);
+        LibraryEmpty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        LibraryEmptyArt.Data = (Geometry)FindResource(IsStoreTab(_tab) ? "IcoDownload" : _tab == "Favorites" ? "IcoHeart" : "IcoPad");
+        LibraryEmpty.Text = IsStoreTab(_tab) ? NotInstalledEmptyText(_tab) : _tab == "Favorites" ? "Nenhum favorito ainda. Aperte X sobre um jogo para favoritar." : _tab == "Manual" ? "Nenhum jogo adicionado. Use o botão \"Adicionar jogo\" acima para escolher o .exe de um jogo." : "Nenhum jogo aqui.";
+    }
+
+    // The grid shows the games in chunks: building hundreds of tiles at once made the tabs slow and the controller laggy.
+    private const int GridChunk = 36;
+    private readonly System.Collections.ObjectModel.ObservableCollection<GameCard> _gridItems = new();
+    private List<GameCard> _gridAll = new();
+    private string _gridSig = "";
+
+    private void SetGrid(List<GameCard> shown)
+    {
+        var sig = _tab + "|" + string.Join(",", shown.Select(c => c.Key));
+        if (LibraryGrid.ItemsSource is null) LibraryGrid.ItemsSource = _gridItems;
+        if (sig == _gridSig) return; // nothing changed: keep the tiles (and the focus) as they are
+        var sameTab = _gridSig.StartsWith(_tab + "|", StringComparison.Ordinal);
+        _gridSig = sig;
+
+        // A refresh in the background must not throw the focus away: remember the focused game and give it back.
+        string? keep = null;
+        if (sameTab && Keyboard.FocusedElement is FrameworkElement { DataContext: GameCard fc } fe && fe.IsDescendantOf(LibraryGrid)) keep = fc.Key;
+        _gridAll = shown;
+        var upTo = GridChunk;
+        if (keep is not null) { var at = shown.FindIndex(c => c.Key == keep); if (at >= 0) upTo = Math.Max(upTo, at + GridChunk / 2); }
+        _gridItems.Clear();
+        foreach (var card in shown.Take(upTo)) _gridItems.Add(card);
+        if (!sameTab) LibraryScroll.ScrollToTop();
+        if (keep is not null)
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var card = _gridItems.FirstOrDefault(c => c.Key == keep) ?? _gridItems.FirstOrDefault();
+                if (card is not null && LibraryGrid.ItemContainerGenerator.ContainerFromItem(card) is DependencyObject box && FirstButton(box) is { } b) b.Focus();
+            }), DispatcherPriority.Loaded);
+    }
+
+    private static Button? FirstButton(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Button b) return b;
+            if (FirstButton(child) is { } found) return found;
+        }
+        return null;
+    }
+
+    /// <summary>Adds the next chunk when the focus gets near the end of what is shown.</summary>
+    private void GrowGrid(GameCard focused)
+    {
+        if (_gridItems.Count >= _gridAll.Count) return;
+        var at = _gridItems.IndexOf(focused);
+        if (at < 0 || at < _gridItems.Count - 14) return;
+        foreach (var card in _gridAll.Skip(_gridItems.Count).Take(GridChunk)) _gridItems.Add(card);
+    }
+
+    private void OnLibraryScroll(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.VerticalChange == 0 || _gridItems.Count >= _gridAll.Count) return;
+        if (LibraryScroll.VerticalOffset + LibraryScroll.ViewportHeight > LibraryScroll.ExtentHeight - 700)
+            foreach (var card in _gridAll.Skip(_gridItems.Count).Take(GridChunk)) _gridItems.Add(card);
+    }
+
+    private static string Count(int n) => n == 1 ? "1 jogo" : $"{n} jogos";
+
+    private void BuildRecentList(List<GameCard> played)
+    {
+        RecentList.Children.Clear();
+        var week = DateTimeOffset.Now.AddDays(-7);
+        void Group(string title, IEnumerable<GameCard> cards)
+        {
+            var list = cards.ToList();
+            if (list.Count == 0) return;
+            RecentList.Children.Add(new TextBlock { Text = title, FontSize = 22, Foreground = (Brush)FindResource("TextSoft"), Margin = new Thickness(0, 14, 0, 8) });
+            foreach (var card in list) RecentList.Children.Add(MakeRecentRow(card));
+        }
+        Group("Última semana", played.Where(c => c.LastPlayed >= week));
+        Group("Mais antigo", played.Where(c => c.LastPlayed < week));
+    }
+
+    private Button MakeRecentRow(GameCard card)
+    {
+        card.EnsureCoverLoaded();
+        var cover = new Image { Stretch = Stretch.UniformToFill };
+        cover.SetBinding(Image.SourceProperty, new Binding(nameof(GameCard.Cover)));
+        var coverBox = new Border { Width = 112, Height = 112, CornerRadius = new CornerRadius(12), Background = (Brush)FindResource("SurfaceHi"), Child = cover };
+        Round.SetRadius(cover, 12);
+
+        var name = new TextBlock { Text = card.Name, FontSize = 26, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var date = new TextBlock { Text = card.LastPlayedText, FontSize = 22, Foreground = (Brush)FindResource("TextSoft"), Margin = new Thickness(0, 2, 0, 0) };
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24, 0, 0, 0) };
+        texts.Children.Add(name);
+        texts.Children.Add(date);
+
+        var detail = card.TimeText.Length > 0 ? $"{card.SourceLabel}   ·   {card.TimeText}" : card.SourceLabel;
+        var right = new TextBlock { Text = detail, FontSize = 20, Foreground = (Brush)FindResource("TextSoft"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 0) };
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(coverBox);
+        Grid.SetColumn(texts, 1);
+        grid.Children.Add(texts);
+        Grid.SetColumn(right, 2);
+        grid.Children.Add(right);
+
+        var button = new Button { Style = (Style)FindResource("GameRow"), Content = grid, DataContext = card, Margin = new Thickness(0, 2, 0, 2) };
+        button.Click += OnRowClick;
+        button.GotKeyboardFocus += OnItemFocus;
+        return button;
+    }
+
+    private void OnFilterClick(object sender, RoutedEventArgs e)
+    {
+        _filter = (_filter + 1) % Filters.Length;
+        ApplyLibraryView();
+    }
+
+    private void OnSortClick(object sender, RoutedEventArgs e)
+    {
+        _sort = (SortMode)(((int)_sort + 1) % SortNames.Length);
+        SaveSort();
+        ApplyLibraryView();
+    }
+
+    private async void OnRefreshClick(object sender, RoutedEventArgs e)
+    {
+        Say("Atualizando a biblioteca…");
+        await RefreshAsync();
+        Say("Biblioteca atualizada.");
+    }
+
+    // ---- Playing and favourites ----------------------------------------------------------------------
+
+    private void OnCardLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: GameCard card }) card.EnsureCoverLoaded();
+    }
+
+    private void OnItemFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: GameCard card } item) { _focused = card; GrowGrid(card); if (_page == "Home" && item.IsDescendantOf(RecentRow)) FollowHeroFocus(card); }
+        if (sender is FrameworkElement fe) KeepInView(fe);
+    }
+
+    // Horizontal row: scroll so the focused tile (plus ring and zoom) is never cut by the window edge.
+    private void KeepInView(FrameworkElement item)
+    {
+        if (item.IsDescendantOf(LibraryGrid) || item.IsDescendantOf(AppsPanel))
+        {
+            var top = item.TransformToAncestor(LibraryScroll).Transform(new Point(0, 0)).Y;
+            var bottom = top + item.ActualHeight;
+            const double padTop = 44, padBottom = 100; // the button hints sit over the bottom edge
+            var height = LibraryScroll.ViewportHeight;
+            if (top < padTop) LibraryScroll.ScrollToVerticalOffset(Math.Max(0, LibraryScroll.VerticalOffset + top - padTop));
+            else if (bottom > height - padBottom) LibraryScroll.ScrollToVerticalOffset(LibraryScroll.VerticalOffset + bottom - (height - padBottom));
+            return;
+        }
+        var scroll = item.IsDescendantOf(RecentRow) ? RecentScroll : item.IsDescendantOf(GalleryRow) ? GalleryScroll : null;
+        if (scroll is null) return;
+        var left = item.TransformToAncestor(scroll).Transform(new Point(0, 0)).X;
+        var right = left + item.ActualWidth;
+        const double pad = 50;
+        var view = scroll.ViewportWidth;
+        if (left < pad) scroll.ScrollToHorizontalOffset(Math.Max(0, scroll.HorizontalOffset + left - pad));
+        else if (right > view - pad) scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset + right - (view - pad));
+    }
+
+    private void OnHeroClick(object sender, RoutedEventArgs e)
+    {
+        if (_hero is not null) OpenDetails(_hero);
+    }
+
+    private void OnRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: GameCard card }) OpenDetails(card);
+    }
+
+    private void Play(GameCard card)
+    {
+        if (_runs.ContainsKey(card.Key)) { Say($"{card.Name} já está abrindo ou aberto."); return; }
+        if (card.Game.NotInstalled) { InstallGame(card); return; }
+        ShowLaunchDialog(card); // the game starts when the count ends
+    }
+
+    private void LaunchNow(GameCard card)
+    {
+        if (_runs.ContainsKey(card.Key)) return;
+        Topmost = false; _markedFullscreen = null; // the game (or its store client) must be able to come in front of the launcher
+        try
+        {
+            _library.Launch(card.Game);
+            var records = App.Settings.PlayRecords;
+            if (!records.TryGetValue(card.Key, out var record)) records[card.Key] = record = new PlayRecord();
+            record.LastPlayed = DateTimeOffset.Now;
+            App.Store.Save(App.Settings);
+            card.MarkPlayed();
+            Rebuild();
+            Say($"Abrindo {card.Name}…");
+            TrackRun(card);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            Say($"Não consegui abrir {card.Name}.");
+        }
+    }
+
+    private void ToggleFavorite()
+    {
+        if (_page == "Library" && _tab == "Apps" && _detail is null) return;
+        if ((_detail ?? _focused) is not { } card) return;
+        var favorites = App.Settings.Favorites;
+        if (!favorites.Remove(card.Key)) favorites.Add(card.Key);
+        App.Store.Save(App.Settings);
+        card.RaiseFavorite();
+        Say(card.IsFavorite ? $"{card.Name} nos favoritos." : $"{card.Name} saiu dos favoritos.");
+        if (_page == "Library" && _tab == "Favorites") ApplyLibraryView();
+        if (_detail == card) UpdateDetailFav();
+    }
+
+    private void Say(string text)
+    {
+        HintBar.Visibility = Visibility.Collapsed;
+        Hint.Text = text;
+        Hint.Visibility = Visibility.Visible;
+        _hintTimer.Stop();
+        _hintTimer.Start();
+    }
+
+    // ---- Keyboard and controller ----------------------------------------------------------------------
+
+    private void OnKeyDown(object sender, KeyEventArgs e)
+    {
+        if (SplashActive) { EndSplash(); e.Handled = true; return; }
+        if (LaunchOpen) { if (e.Key is Key.Escape or Key.Back) CancelLaunch(); else if (e.Key is Key.Enter or Key.Space) return; e.Handled = true; return; }
+        if (Keyboard.FocusedElement is TextBox && e.Key is Key.F or Key.P) return; // those letters are text there
+        switch (e.Key)
+        {
+            case Key.Escape or Key.Back: GoBack(); e.Handled = true; break;
+            case Key.F5: _ = RefreshAsync(); e.Handled = true; break;
+            case Key.F: ToggleFavorite(); e.Handled = true; break;
+            case Key.P: PlayFocused(); e.Handled = true; break;
+            case Key.F9: TogglePanel("Power"); e.Handled = true; break;
+            case Key.F11: ModeSwitch.To("Desktop", this); e.Handled = true; break;
+            case Key.Down when SettingsEdge(FocusNavigationDirection.Down): e.Handled = true; break;
+            case Key.Up when SettingsEdge(FocusNavigationDirection.Up): e.Handled = true; break;
+            case Key.Down when TryMoveInSearch(FocusNavigationDirection.Down): e.Handled = true; break;
+            case Key.Up when TryMoveInSearch(FocusNavigationDirection.Up): e.Handled = true; break;
+            case Key.PageUp: StepTab(-1); e.Handled = true; break;
+            case Key.PageDown: StepTab(+1); e.Handled = true; break;
+        }
+    }
+
+    private void GoBack()
+    {
+        if (LaunchOpen) { CancelLaunch(); return; }
+        Sfx.Play("back");
+        if (OskOpen) { CloseOsk(); return; }
+        if (_panel is not null) { ClosePanel(); return; }
+        if (GameOptions.Visibility == Visibility.Visible) { CloseGameOptions(); return; }
+        if (SettingsPage.Visibility == Visibility.Visible)
+        {
+            if (_langOpen) { _langOpen = false; Rebuild(0); return; }
+            CloseSettings();
+            return;
+        }
+        if (_detail is not null) { CloseDetails(); return; }
+        if (_page is "Library" or "Store" or "Friends") ShowPage("Home");
+    }
+
+    /// <summary>LB / RB: walk through the pages of the dock (Início, Biblioteca, Pesquisar, Loja, Amigos).</summary>
+    private void StepPage(int delta)
+    {
+        var pages = new[] { "Home", "Library", "Search", "Store", "Friends" };
+        var at = _page switch { "Home" => 0, "Library" => InSearch ? 2 : 1, "Store" => 3, "Friends" => 4, _ => 0 };
+        ShowPage(pages[(at + delta + pages.Length) % pages.Length]);
+        Sfx.Play("tab");
+    }
+
+    /// <summary>LT / RT: walk through the tabs inside the page (Biblioteca and Loja).</summary>
+    private void StepTab(int delta)
+    {
+        if (_page is "Home" or "Friends") return; // these pages have no tabs
+        Sfx.Play("tab");
+        if (_page == "Store")
+        {
+            var order = new[] { "Browse", "Deals", "Wish" };
+            SelectStoreTab(order[(Math.Max(0, Array.IndexOf(order, _storeTab)) + delta + order.Length) % order.Length]);
+            RefocusSoon();
+            return;
+        }
+        if (_page != "Library") return;
+        var tabs = new List<string> { "Installed", "Recent", "Favorites", "Steam", "Epic" };
+        if (GogTabVisible()) tabs.Add("GOG");
+        tabs.Add("Manual");
+        tabs.Add("Apps");
+        var current = tabs.IndexOf(_tab);
+        if (current < 0) current = tabs.IndexOf(_tabBeforeSearch is "Search" ? "Installed" : _tabBeforeSearch); // coming from the search: continue from the tab it left
+        SelectTab(tabs[(Math.Max(0, current) + delta + tabs.Count) % tabs.Count]);
+        EnsureFocus(); // at once (the tiles that had the focus are gone) and again when the page has settled
+        RefocusSoon();
+    }
+
+    /// <summary>The tab change rebuilds the page and can remove the element that had the focus (the controller then stopped responding): give the focus back.</summary>
+    private void RefocusSoon() => Dispatcher.BeginInvoke(new Action(EnsureFocus), DispatcherPriority.Loaded);
+
+    private void EnsureFocus()
+    {
+        if (LaunchOpen || OskOpen || _panel is not null) return;
+        if (FocusIsUsable()) return;
+        FocusContent();
+    }
+
+    /// <summary>The focus is on something the controller can still use (not lost, not the window itself, not a tile that was just removed).</summary>
+    private bool FocusIsUsable() =>
+        Keyboard.FocusedElement is FrameworkElement { IsVisible: true, IsEnabled: true, IsLoaded: true, Focusable: true } fe
+        && fe is not Window && PresentationSource.FromVisual(fe) is not null;
+
+    private void OnPad(GamepadButton button)
+    {
+        if (SplashActive) { Dispatcher.BeginInvoke(new Action(EndSplash)); return; }
+        if (_chatKeyboard is { } chatKeyboard) { Dispatcher.BeginInvoke(new Action(() => chatKeyboard.Handle(button))); return; } // the Steam chat is in front
+        if (!IsActive)
+        {
+            // Focus stolen for a moment (taskbar, notification) with no game running: take it back instead of going deaf.
+            if (_runs.Count == 0 && WindowState != WindowState.Minimized && (DateTime.UtcNow - _deactivatedAt).TotalSeconds < 6)
+                Dispatcher.BeginInvoke(new Action(() => { Activate(); WindowFront.BringToFront(new System.Windows.Interop.WindowInteropHelper(this).Handle); }));
+            return; // a game in front keeps its own controller input
+        }
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            try { HandlePad(button); }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NullReferenceException or IOException)
+            {
+                // a failed step must never leave the controller dead: put the focus back and keep going
+                try { FocusContent(); } catch (InvalidOperationException) { }
+            }
+        }));
+    }
+
+    private void HandlePad(GamepadButton button)
+    {
+        {
+            if (LaunchOpen)
+            {
+                if (button == GamepadButton.B) CancelLaunch();
+                else if (button == GamepadButton.A) { LaunchCancel.Focus(); Press(); }
+                return; // nothing else reacts while the count runs
+            }
+            if (OskOpen && HandleOskButton(button)) return;
+            switch (button)
+            {
+                case GamepadButton.Up: Move(FocusNavigationDirection.Up); break;
+                case GamepadButton.Down: Move(FocusNavigationDirection.Down); break;
+                case GamepadButton.Left: Move(FocusNavigationDirection.Left); break;
+                case GamepadButton.Right: Move(FocusNavigationDirection.Right); break;
+                case GamepadButton.A: Press(); break;
+                case GamepadButton.B: GoBack(); break;
+                case GamepadButton.X: ToggleFavorite(); break;
+                case GamepadButton.Start: PlayFocused(); break;
+                case GamepadButton.Select: TogglePanel("Power"); break;
+                case GamepadButton.Y: OpenSearch(keyboard: true); break;
+                case GamepadButton.LeftShoulder: if (SettingsPage.Visibility != Visibility.Visible) StepPage(-1); break;
+                case GamepadButton.RightShoulder: if (SettingsPage.Visibility != Visibility.Visible) StepPage(+1); break;
+                case GamepadButton.LeftTrigger: if (SettingsPage.Visibility != Visibility.Visible) StepTab(-1); break;
+                case GamepadButton.RightTrigger: if (SettingsPage.Visibility != Visibility.Visible) StepTab(+1); break;
+            }
+        }
+    }
+
+    /// <summary>In Configurações, up from the first option or down from the last one stays put (it used to jump to another section or to the close button).</summary>
+    private bool SettingsEdge(FocusNavigationDirection direction)
+    {
+        if (SettingsPage.Visibility != Visibility.Visible || direction is not (FocusNavigationDirection.Up or FocusNavigationDirection.Down)) return false;
+        if (Keyboard.FocusedElement is not Button button || !SetRows.Children.Contains(button)) return false;
+        var index = SetRows.Children.IndexOf(button);
+        return direction == FocusNavigationDirection.Up ? index == 0 : index == SetRows.Children.Count - 1;
+    }
+
+    /// <summary>On the search page: down from any tab goes to the search bar, and up from the bar goes back to the tab.</summary>
+    private bool TryMoveInSearch(FocusNavigationDirection direction)
+    {
+        if (!InSearch || OskOpen || _panel is not null || _detail is not null) return false;
+        var focused = Keyboard.FocusedElement;
+        if (direction == FocusNavigationDirection.Down && focused is ToggleButton { Style: var st } && ReferenceEquals(st, FindResource("TabPill")))
+        {
+            SearchBox.Focus();
+            return true;
+        }
+        if (direction == FocusNavigationDirection.Down && ReferenceEquals(focused, SearchBox))
+        {
+            if (FirstTile() is { } tile) tile.Focus();
+            return true;
+        }
+        if (direction == FocusNavigationDirection.Up && ReferenceEquals(focused, SearchBox))
+        {
+            NavSearch.Focus();
+            return true;
+        }
+        return false;
+    }
+
+    private void Move(FocusNavigationDirection direction)
+    {
+        if (!FocusIsUsable()) { FocusContent(); if (!FocusIsUsable()) return; }
+        var before = Keyboard.FocusedElement;
+        if (SettingsEdge(direction)) return; // the options of a section keep the focus inside it
+        if (TryMoveInSearch(direction)) { Sfx.Play("move"); return; }
+        if ((_panel == "Audio" && ReferenceEquals(before, VolumeRow) || _panel == "Power" && ReferenceEquals(before, PowerFirst)) && direction is FocusNavigationDirection.Left or FocusNavigationDirection.Right)
+        {
+            AdjustVolume(direction == FocusNavigationDirection.Right ? 0.05f : -0.05f);
+            if (_panel == "Power") _ = FillQuickAsync();
+            Sfx.Play("move");
+            return;
+        }
+        if (before is UIElement current) current.MoveFocus(new TraversalRequest(direction));
+        else FocusContent();
+        if (!ReferenceEquals(before, Keyboard.FocusedElement)) Sfx.Play("move");
+    }
+
+    private void Press()
+    {
+        Sfx.Play("select");
+        switch (Keyboard.FocusedElement)
+        {
+            case TextBox box: ShowOsk(box); break;
+            case ToggleButton toggle: toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
+            case Button button: button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
+        }
+    }
+}

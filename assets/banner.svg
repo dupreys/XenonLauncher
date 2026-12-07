@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360">
+<defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9BE3FF"/><stop offset="0.55" stop-color="#7FD0FF"/><stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.30"/><stop offset="0.55" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#7FD0FF" stop-opacity="0.55"/><stop offset="1" stop-color="#7FD0FF" stop-opacity="0"/>
+    </radialGradient>
+<radialGradient id="vio" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#A78BFA" stop-opacity="0.28"/><stop offset="1" stop-color="#A78BFA" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1200" height="360" fill="#06080C"/>
+<circle cx="230" cy="180" r="260" fill="url(#halo)" opacity="0.7"/>
+<circle cx="1100" cy="340" r="380" fill="url(#vio)"/>
+<g transform="translate(60,40) scale(0.5)">
+  <rect x="48" y="48" width="416" height="416" rx="104" fill="url(#g)"/>
+  <rect x="48" y="48" width="416" height="416" rx="104" fill="url(#sheen)"/>
+  <path d="M168,160 L344,352 M344,160 L168,352" stroke="#06080C" stroke-width="58" stroke-linecap="round" fill="none"/>
+</g>
+<text x="380" y="218" font-family="InterX, Inter, Segoe UI, sans-serif" font-weight="700" font-size="150" letter-spacing="16" fill="#FFFFFF">XENON</text>
+<text x="386" y="276" font-family="InterX, Inter, Segoe UI, sans-serif" font-weight="500" font-size="40" letter-spacing="14" fill="#9BE3FF">LAUNCHER</text>
+</svg>

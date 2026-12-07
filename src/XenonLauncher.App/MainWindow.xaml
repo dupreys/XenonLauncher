@@ -1,0 +1,764 @@
+<Window x:Class="XenonLauncher.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:XenonLauncher.App"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
+        Title="XenonLauncher" Icon="Assets/xenon.ico" Width="1280" Height="720" WindowState="Normal" WindowStyle="None" ResizeMode="NoResize"
+        Background="{StaticResource PageBackground}" Foreground="White" FontFamily="/Assets/Fonts/#Inter, Segoe UI"
+        KeyDown="OnKeyDown" Loaded="OnLoaded" Closed="OnClosed">
+    <!-- No frame at all (no invisible resize border, no glass edge): nothing of the window can show outside the screen. -->
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" NonClientFrameEdges="None"/>
+    </shell:WindowChrome.WindowChrome>
+    <Grid x:Name="Root" KeyboardNavigation.DirectionalNavigation="Contained">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="120"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- The mood of the game in focus, behind every page -->
+        <Rectangle x:Name="AmbientTint" Grid.RowSpan="2" IsHitTestVisible="False" Opacity="0.30">
+            <Rectangle.Fill>
+                <RadialGradientBrush Center="0.5,0.0" GradientOrigin="0.5,0.0" RadiusX="0.9" RadiusY="0.75">
+                    <GradientStop x:Name="AmbientStopA" Color="#FF7FD0FF" Offset="0"/>
+                    <GradientStop x:Name="AmbientStopB" Color="#007FD0FF" Offset="1"/>
+                </RadialGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <!-- Top bar: mark and refresh on the left, pages in the middle, profile and clock on the right -->
+        <Grid Grid.Row="0" Margin="80,0,80,0" Panel.ZIndex="30">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Grid>
+                    <Button x:Name="BellButton" Style="{StaticResource ToolButton}" Click="OnBellClick" Width="56" Padding="0" ToolTip="Notificações">
+                        <Path Width="26" Height="26" Stretch="Uniform" Stroke="White" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Data="M12,3 C8.5,3 6.5,5.7 6.5,9 L6.5,13 L4.5,17 L19.5,17 L17.5,13 L17.5,9 C17.5,5.7 15.5,3 12,3 Z M10,19.5 A2,2 0 0 0 14,19.5"/>
+                    </Button>
+                    <Ellipse x:Name="BellDot" Width="14" Height="14" Fill="#7FD0FF" Stroke="#121722" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,0" IsHitTestVisible="False" Visibility="Collapsed"/>
+                </Grid>
+                <Border Width="34" Height="34" CornerRadius="10" Margin="18,0,12,0" Background="{StaticResource AccentGrad}"><Border.Effect><DropShadowEffect Color="#7FD0FF" BlurRadius="22" ShadowDepth="0" Opacity="0.7"/></Border.Effect><local:Ico Data="{StaticResource IcoXenon}" Width="20" Height="20" Foreground="#06080C" StrokeWidth="2.8"/></Border>
+                <TextBlock Text="XENON" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Foreground="{StaticResource Text}"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="DownloadButton" Style="{StaticResource ToolButton}" Click="OnDownloadsClick" Visibility="Collapsed" Padding="16,0" Margin="0,0,16,0" ToolTip="Downloads">
+                    <StackPanel Orientation="Horizontal">
+                        <local:Ico Data="{StaticResource IcoDownload}" Width="24" Height="24" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="DownloadPercent" FontSize="20" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="AudioButton" Visibility="Collapsed" Style="{StaticResource ToolButton}" Click="OnAudioClick" Width="56" Padding="0" Margin="0,0,12,0" ToolTip="Áudio" AutomationProperties.Name="Áudio">
+                    <local:Ico Data="{StaticResource IcoVolume}" Width="26" Height="26" x:Name="AudioIcon"/>
+                </Button>
+                <Button x:Name="NetworkButton" Visibility="Collapsed" Style="{StaticResource ToolButton}" Click="OnNetworkClick" Width="56" Padding="0" Margin="0,0,16,0" ToolTip="Rede" AutomationProperties.Name="Rede">
+                    <local:Ico Data="{StaticResource IcoWifi}" Width="26" Height="26" x:Name="NetworkIcon"/>
+                </Button>
+                <Button x:Name="ProfileButton" Style="{StaticResource AvatarButton}" Click="OnProfileClick" ToolTip="Perfil">
+                    <Grid Background="{StaticResource PillSel}">
+                        <TextBlock x:Name="AvatarLetter" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Image x:Name="AvatarImage" Stretch="UniformToFill"/>
+                    </Grid>
+                </Button>
+                <Rectangle x:Name="ClockDivider" Width="1" Height="26" Fill="#2A3342" Margin="18,0"/>
+                <TextBlock x:Name="Clock" FontSize="24" Foreground="{StaticResource TextSoft}" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
+
+        <Rectangle Grid.RowSpan="2" VerticalAlignment="Bottom" Height="260" IsHitTestVisible="False" Panel.ZIndex="5">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#0006080C" Offset="0"/>
+                    <GradientStop Color="#CC06080C" Offset="0.6"/>
+                    <GradientStop Color="#F006080C" Offset="1"/>
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <!-- Dock: the pages (Início, Biblioteca, Pesquisar, Loja, Amigos) float at the bottom, like a console -->
+        <Border x:Name="Dock" Grid.RowSpan="2" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,74" Panel.ZIndex="10" CornerRadius="32" Padding="10"
+                Background="#D9121722" BorderBrush="#2A7FD0FF" BorderThickness="1">
+            <Border.Effect><DropShadowEffect Color="Black" BlurRadius="40" ShadowDepth="10" Opacity="0.5"/></Border.Effect>
+            <StackPanel Orientation="Horizontal">
+                <ToggleButton x:Name="NavHome" Style="{StaticResource NavIcon}" Click="OnNavClick" Tag="Home" AutomationProperties.Name="Início"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoHome}"/><TextBlock Text="Início" Style="{StaticResource DockLabel}"/></StackPanel></ToggleButton>
+                <ToggleButton x:Name="NavLibrary" Style="{StaticResource NavIcon}" Click="OnNavClick" Tag="Library" AutomationProperties.Name="Biblioteca"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoLibrary}"/><TextBlock Text="Biblioteca" Style="{StaticResource DockLabel}"/></StackPanel></ToggleButton>
+                <ToggleButton x:Name="NavSearch" Style="{StaticResource NavIcon}" Click="OnNavClick" Tag="Search" AutomationProperties.Name="Pesquisar"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoSearch}"/><TextBlock Text="Pesquisar" Style="{StaticResource DockLabel}"/></StackPanel></ToggleButton>
+                <ToggleButton x:Name="NavStore" Style="{StaticResource NavIcon}" Click="OnNavClick" Tag="Store" AutomationProperties.Name="Loja"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoStore}"/><TextBlock Text="Loja" Style="{StaticResource DockLabel}"/></StackPanel></ToggleButton>
+                <ToggleButton x:Name="NavFriends" Style="{StaticResource NavIcon}" Click="OnNavClick" Tag="Friends" AutomationProperties.Name="Amigos"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoFriends}"/><TextBlock Text="Amigos" Style="{StaticResource DockLabel}"/></StackPanel></ToggleButton>
+                        </StackPanel>
+        </Border>
+
+        <!-- ================= Home: showcase (the last game fills the screen) ================= -->
+        <Grid x:Name="HomePage" Grid.Row="0" Grid.RowSpan="2" Panel.ZIndex="0">
+            <Image x:Name="HeroImage" Stretch="UniformToFill" HorizontalAlignment="Right" RenderOptions.BitmapScalingMode="Linear"/>
+            <Rectangle x:Name="HeroFade" IsHitTestVisible="False" Visibility="Collapsed">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#0006080C" Offset="0.40"/>
+                        <GradientStop Color="#FF06080C" Offset="0.72"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle x:Name="HeroTint" IsHitTestVisible="False" Opacity="0.55">
+                <Rectangle.Fill>
+                    <RadialGradientBrush Center="0.78,0.32" GradientOrigin="0.78,0.32" RadiusX="0.85" RadiusY="0.95">
+                        <GradientStop x:Name="TintStopA" Color="#FF7FD0FF" Offset="0"/>
+                        <GradientStop x:Name="TintStopB" Color="#007FD0FF" Offset="1"/>
+                    </RadialGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle IsHitTestVisible="False">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#FF06080C" Offset="0"/>
+                        <GradientStop Color="#D906080C" Offset="0.34"/>
+                        <GradientStop Color="#0006080C" Offset="0.72"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle IsHitTestVisible="False" VerticalAlignment="Bottom" Height="560">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+                        <GradientStop Color="#FF06080C" Offset="0.16"/>
+                        <GradientStop Color="#0006080C" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle IsHitTestVisible="False" VerticalAlignment="Top" Height="200">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#9906080C" Offset="0"/>
+                        <GradientStop Color="#0006080C" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
+            <Border x:Name="HeroEmpty" CornerRadius="34" Background="#99121722" BorderBrush="#22FFFFFF" BorderThickness="1" MinWidth="760" MinHeight="320" Padding="40" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <local:EmptyArt x:Name="HeroEmptyArt" Data="{StaticResource IcoPad}"/>
+                    <TextBlock x:Name="EmptyText" Text="Carregando sua biblioteca…" FontSize="26" FontWeight="SemiBold" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap" TextAlignment="Center"
+                               HorizontalAlignment="Center" MaxWidth="620" Margin="0,22,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- The game in focus: title and the play button -->
+            <StackPanel x:Name="HeroInfo" Margin="96,210,0,0" Width="1000" HorizontalAlignment="Left" VerticalAlignment="Top">
+                <StackPanel.RenderTransform><TranslateTransform x:Name="HeroShift"/></StackPanel.RenderTransform>
+                <TextBlock Text="Continuar jogando" FontSize="20" FontWeight="Bold" Foreground="#7FD0FF"/>
+                <Image x:Name="HeroLogo" Visibility="Collapsed" Stretch="Uniform" StretchDirection="Both" HorizontalAlignment="Left" Width="560" Height="170" Margin="0,8,0,10" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <TextBlock x:Name="HeroTitle" FontSize="88" FontWeight="Bold" TextWrapping="Wrap" MaxHeight="200" TextTrimming="CharacterEllipsis" Margin="0,8,0,0" LineHeight="92" LineStackingStrategy="BlockLineHeight"/>
+                <TextBlock x:Name="HeroMeta" FontSize="24" Foreground="{StaticResource TextSoft}" Margin="0,18,0,0" TextTrimming="CharacterEllipsis"/>
+                <Button x:Name="HeroButton" Style="{StaticResource PlayPill}" Click="OnHeroClick" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,32,0,0">
+                    <TextBlock x:Name="HeroAction" Text="Voltar a jogar" FontSize="26" FontWeight="Bold"/>
+                </Button>
+            </StackPanel>
+
+            <ItemsControl x:Name="NextList" Focusable="False" Visibility="Collapsed"/>
+
+            <!-- Recent games -->
+            <StackPanel VerticalAlignment="Bottom" Margin="0,0,0,196">
+                <TextBlock Text="Recentes" FontSize="26" FontWeight="SemiBold" Foreground="{StaticResource TextSoft}" Margin="96,0,0,0"/>
+                <ScrollViewer x:Name="RecentScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False" Margin="56,0,0,0">
+                    <ItemsControl x:Name="RecentRow" Focusable="False" Margin="40,14,80,0">
+                        <ItemsControl.Resources><sys:Double x:Key="TileSize">220</sys:Double></ItemsControl.Resources>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource GameTile}" Click="OnRowClick" Loaded="OnCardLoaded" GotKeyboardFocus="OnItemFocus"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+        </Grid>
+
+        <!-- ================= Library ================= -->
+        <Grid x:Name="LibraryPage" Grid.Row="1" Visibility="Collapsed" Margin="80,0,80,176">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0">
+                <TextBlock Text="Biblioteca" FontSize="54" FontWeight="Bold" Foreground="{StaticResource Text}" Margin="2,0,0,20"/>
+                <StackPanel Orientation="Horizontal">
+                    <ToggleButton x:Name="TabInstalled" Style="{StaticResource TabPill}" Content="Instalado" Tag="Installed" Click="OnTabClick"/>
+                    <ToggleButton x:Name="TabRecent" Style="{StaticResource TabPill}" Content="Jogados recentemente" Tag="Recent" Click="OnTabClick"/>
+                    <ToggleButton x:Name="TabFavorites" Style="{StaticResource TabPill}" Content="Favoritos" Tag="Favorites" Click="OnTabClick"/>
+                    <ToggleButton x:Name="TabSteam" Style="{StaticResource TabPill}" Content="Steam" Tag="Steam" Click="OnTabClick"/>
+                    <ToggleButton x:Name="TabEpic" Style="{StaticResource TabPill}" Content="Epic" Tag="Epic" Click="OnTabClick"/>
+                    <ToggleButton x:Name="TabGog" Style="{StaticResource TabPill}" Content="GOG" Tag="GOG" Click="OnTabClick"/>
+                    <ToggleButton x:Name="TabManual" Style="{StaticResource TabPill}" Content="Adicionados" Tag="Manual" Click="OnTabClick"/>
+                    <ToggleButton x:Name="TabApps" Style="{StaticResource TabPill}" Content="Aplicativos" Tag="Apps" Click="OnTabClick"/>
+                </StackPanel>
+            </StackPanel>
+
+            <Grid x:Name="Toolbar" Grid.Row="1" Margin="0,22,0,18">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                    <Border x:Name="SearchHost" Visibility="Collapsed" CornerRadius="30" Background="{StaticResource Surface}" BorderBrush="#30FFFFFF" BorderThickness="1" Width="720" Height="62">
+                        <Grid>
+                            <local:Ico Data="{StaticResource IcoSearch}" Width="24" Height="24" Foreground="{StaticResource TextMuted}" Margin="24,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="SearchHint" Text="Pesquisar jogos" FontSize="24" Foreground="{StaticResource TextMuted}" Margin="64,0,24,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                            <TextBox x:Name="SearchBox" FontSize="24" Foreground="White" CaretBrush="White" Background="Transparent" BorderThickness="0" Margin="64,0,24,0" VerticalAlignment="Center" MaxLength="60" TextChanged="OnSearchChanged"/>
+                        </Grid>
+                    </Border>
+                    <Button x:Name="AddGameButton" Style="{StaticResource ToolButton}" Click="OnAddGameClick" Visibility="Collapsed" Margin="0,0,14,0" ToolTip="Escolher o .exe de um jogo">
+                        <StackPanel Orientation="Horizontal">
+                            <local:Ico Data="{StaticResource IcoPlus}" Width="22" Height="22"/>
+                            <TextBlock Text="Adicionar jogo" FontSize="20" Margin="12,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="FilterButton" Style="{StaticResource ToolButton}" Click="OnFilterClick" ToolTip="Filtrar por loja">
+                        <StackPanel Orientation="Horizontal">
+                            <local:Ico Data="{StaticResource IcoFilter}" Width="22" Height="22"/>
+                            <TextBlock x:Name="FilterText" Text="Todas as lojas" FontSize="20" Margin="12,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="SortButton" Style="{StaticResource ToolButton}" Click="OnSortClick" Margin="14,0,0,0" ToolTip="Mudar a ordem">
+                        <StackPanel Orientation="Horizontal">
+                            <local:Ico Data="{StaticResource IcoSort}" Width="22" Height="22"/>
+                            <TextBlock x:Name="SortText" Text="Jogado pela última vez" FontSize="22" Margin="14,0,0,0"/>
+                            <local:Ico Data="{StaticResource IcoChevron}" Width="18" Height="18" Margin="16,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <TextBlock x:Name="CountText" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="24" Foreground="{StaticResource TextSoft}"/>
+            </Grid>
+
+            <ScrollViewer x:Name="LibraryScroll" ScrollChanged="OnLibraryScroll" Grid.Row="2" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-30,-12,-80,-16">
+                <Grid Margin="30,26,80,50">
+                    <ItemsControl x:Name="LibraryGrid" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel Margin="0,0,-16,0"/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource GameTile}" Click="OnRowClick" Loaded="OnCardLoaded" GotKeyboardFocus="OnItemFocus"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <WrapPanel x:Name="AppsPanel" Visibility="Collapsed" Margin="0,0,-16,0"/>
+                    <StackPanel x:Name="RecentList"/>
+                    <StackPanel HorizontalAlignment="Center" Margin="0,60,0,0">
+                        <local:EmptyArt x:Name="LibraryEmptyArt" Data="{StaticResource IcoLibrary}" Visibility="{Binding Visibility, ElementName=LibraryEmpty}"/>
+                        <TextBlock x:Name="LibraryEmpty" Text="Carregando sua biblioteca…" FontSize="24" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" MaxWidth="640" Margin="0,20,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ================= Store (Steam store) ================= -->
+        <Grid x:Name="StorePage" Grid.Row="1" Visibility="Collapsed" Margin="80,0,80,176">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <StackPanel Grid.Row="0">
+                <TextBlock Text="Loja" FontSize="54" FontWeight="Bold" Foreground="{StaticResource Text}" Margin="2,0,0,20"/>
+                <StackPanel Orientation="Horizontal">
+                    <ToggleButton x:Name="StoreTabBrowse" Style="{StaticResource TabPill}" Content="Navegar" Tag="Browse" Click="OnStoreTabClick"/>
+                    <ToggleButton x:Name="StoreTabDeals" Style="{StaticResource TabPill}" Content="Ofertas" Tag="Deals" Click="OnStoreTabClick"/>
+                    <ToggleButton x:Name="StoreTabWish" Style="{StaticResource TabPill}" Content="Lista de desejos" Tag="Wish" Click="OnStoreTabClick"/>
+                </StackPanel>
+            </StackPanel>
+            <ScrollViewer x:Name="StoreScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-40,0,-80,-16">
+                <StackPanel x:Name="StoreContent" Margin="40,16,80,136"/>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ================= Friends (what the Steam friends play) ================= -->
+        <Grid x:Name="FriendsPage" Grid.Row="1" Visibility="Collapsed" Margin="80,0,80,176">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="Amigos" FontSize="54" FontWeight="Bold" Foreground="{StaticResource Text}" Margin="2,0,0,12"/>
+            <ScrollViewer x:Name="FriendsScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-40,0,-80,-16">
+                <StackPanel x:Name="FriendsContent" Margin="40,16,80,136"/>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ================= Game page (A on a game) ================= -->
+        <Grid x:Name="DetailsPage" Grid.RowSpan="2" Visibility="Collapsed" Panel.ZIndex="20" Background="{StaticResource Bg}">
+            <Image x:Name="DetailBg" Stretch="UniformToFill" HorizontalAlignment="Right" RenderOptions.BitmapScalingMode="Linear"/>
+            <Rectangle x:Name="DetailFade" IsHitTestVisible="False" Visibility="Collapsed">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#0006080C" Offset="0.40"/>
+                        <GradientStop Color="#FF06080C" Offset="0.72"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle>
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#F206080C" Offset="0"/>
+                        <GradientStop Color="#B006080C" Offset="0.45"/>
+                        <GradientStop Color="#2006080C" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle>
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#A0000000" Offset="0"/>
+                        <GradientStop Color="#00000000" Offset="0.22"/>
+                        <GradientStop Color="#0006080C" Offset="0.45"/>
+                        <GradientStop Color="#F206080C" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
+            <Grid Margin="80,120,80,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Bottom">
+                        <Image x:Name="DLogo" Visibility="Collapsed" Stretch="Uniform" StretchDirection="Both" HorizontalAlignment="Left" Width="480" Height="140" Margin="0,0,0,14" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <TextBlock x:Name="DTitle" FontSize="80" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="1100" HorizontalAlignment="Left" LineHeight="88" LineStackingStrategy="BlockLineHeight"/>
+                        <TextBlock x:Name="DMeta" HorizontalAlignment="Left" FontSize="26" Margin="0,14,0,0" TextTrimming="CharacterEllipsis" MaxWidth="1100"/>
+                        <Border CornerRadius="20" Background="#335EEAD4" BorderBrush="#665EEAD4" BorderThickness="1" HorizontalAlignment="Left" Padding="14,4" Margin="0,14,0,0">
+                            <TextBlock x:Name="DChip" Text="&#x2713;  Você já tem este item" FontSize="24" Foreground="#9FF3E4"/>
+                        </Border>
+                        <TextBlock x:Name="DDesc" HorizontalAlignment="Left" FontSize="22" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap" MaxWidth="980" MaxHeight="96" TextTrimming="CharacterEllipsis" Margin="0,14,0,0" Visibility="Collapsed"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
+                            <Button x:Name="DetailPlay" Style="{StaticResource PrimaryButton}" Click="OnDetailPlay" Content="Jogar"/>
+                            <Button x:Name="DetailUpdate" Style="{StaticResource ToolButton}" Height="96" Margin="16,0,0,0" Padding="26,0" Click="OnUpdateGameClick" Visibility="Collapsed" ToolTip="Atualizar o jogo">
+                                <StackPanel Orientation="Horizontal">
+                                    <local:Ico Data="{StaticResource IcoRefresh}" Width="30" Height="30" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="DetailUpdateText" Text="Atualizar" FontSize="22" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="DetailFav" Style="{StaticResource ToolButton}" Height="96" Width="96" Margin="16,0,0,0" Click="OnDetailFav" ToolTip="Favoritar (Y)">
+                                <local:Ico Data="{StaticResource IcoHeart}" Width="32" Height="32" x:Name="DetailFavIcon"/>
+                            </Button>
+                            <Button x:Name="DetailSettings" Style="{StaticResource ToolButton}" Height="96" Width="96" Margin="12,0,0,0" Click="OnGameOptionsClick" ToolTip="Opções do jogo">
+                                <local:Ico Data="{StaticResource IcoGear}" Width="32" Height="32"/>
+                            </Button>
+                            <Button x:Name="DetailUninstall" Style="{StaticResource ToolButton}" Height="96" Margin="12,0,0,0" Padding="26,0" Click="OnUninstallClick" Visibility="Collapsed" ToolTip="Desinstalar o jogo">
+                                <StackPanel Orientation="Horizontal">
+                                    <local:Ico Data="{StaticResource IcoTrash}" Width="30" Height="30" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="DetailUninstallText" Text="Desinstalar" FontSize="22" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="DetailStore" Style="{StaticResource ToolButton}" Height="96" Width="96" Margin="12,0,0,0" Click="OnDetailStore" ToolTip="Abrir a página da loja">
+                                <local:Ico Data="{StaticResource IcoExternal}" Width="32" Height="32"/>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                    <Border Grid.Column="1" VerticalAlignment="Bottom" Width="420" CornerRadius="30" Background="#B80F141D" BorderBrush="#30FFFFFF" BorderThickness="1" Padding="30,24,30,26" Margin="40,0,0,0">
+                        <StackPanel x:Name="DInfo"/>
+                    </Border>
+                </Grid>
+
+                <TextBlock Grid.Row="1" Text="Galeria" FontSize="30" FontWeight="SemiBold" Margin="0,34,0,10"/>
+                <ScrollViewer x:Name="GalleryScroll" Grid.Row="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False" Margin="-40,0,-80,56">
+                    <StackPanel x:Name="GalleryRow" Orientation="Horizontal" Margin="40,10,80,50"/>
+                </ScrollViewer>
+            </Grid>
+
+            <!-- Game options (gear next to Play) -->
+            <Grid x:Name="GameOptions" Visibility="Collapsed" Background="#F506080C" Panel.ZIndex="10">
+                <Grid Margin="80,110,80,60">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="GpTitle" FontSize="44" FontWeight="SemiBold" Margin="0,0,0,26" TextTrimming="CharacterEllipsis"/>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="430"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <Button x:Name="GpMenuName" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpName">
+                                <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoPencil}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuNameText" Text="Editar informações" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
+                            </Button>
+                            <Button x:Name="GpMenuCover" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpCover">
+                                <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoImage}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuCoverText" Text="Alterar capa" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
+                            </Button>
+                            <Button x:Name="GpMenuWall" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpWall">
+                                <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoImage}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuWallText" Text="Alterar wallpaper" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
+                            </Button>
+                            <Button x:Name="GpMenuLogo" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpLogo">
+                                <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoPencil}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuLogoText" Text="Alterar logo" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
+                            </Button>
+                            <Button x:Name="GpMenuAch" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpAch">
+                                <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoStar}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuAchText" Text="Conquistas" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
+                            </Button>
+                            <Button x:Name="GpMenuReset" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpReset">
+                                <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoUndo}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuResetText" Text="Restaurar arte original" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
+                            </Button>
+                            <Button x:Name="GpMenuHide" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpHide">
+                                <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoEyeOff}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuHideText" Text="Ocultar jogo" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
+                            </Button>
+                        </StackPanel>
+                        <Border Grid.Column="1" CornerRadius="24" Background="#B80F141D" BorderBrush="#30FFFFFF" BorderThickness="1" Padding="30,26" Margin="20,0,0,0">
+                            <Grid>
+                                <TextBlock x:Name="GpHint" FontSize="22" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap" VerticalAlignment="Top"
+                                           Text="Escolha uma opção ao lado."/>
+
+                                <StackPanel x:Name="GpNamePanel" Visibility="Collapsed">
+                                    <TextBlock Text="Nome do jogo" FontSize="20" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBox x:Name="GpNameBox" FontSize="26" Padding="14,10" Margin="0,8,0,18" MaxLength="80" Background="{StaticResource Surface}" Foreground="White" CaretBrush="White" BorderBrush="#40FFFFFF"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="GpNameSave" Style="{StaticResource ToolButton}" Content="Salvar nome" Click="OnGpNameSave" Height="64"/>
+                                        <Button x:Name="GpNameReset" Style="{StaticResource ToolButton}" Content="Usar o nome original" Click="OnGpNameReset" Margin="14,0,0,0" Height="64"/>
+                                    </StackPanel>
+                                    <TextBlock Text="O nome da loja não é alterado: só a forma como o jogo aparece aqui." FontSize="18" Foreground="{StaticResource TextMuted}" Margin="0,18,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+
+                                <Grid x:Name="GpArtPanel" Visibility="Collapsed">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock x:Name="GpArtStatus" FontSize="20" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-6,0">
+                                        <WrapPanel x:Name="GpArtResults" Margin="6,4,0,30"/>
+                                    </ScrollViewer>
+                                </Grid>
+
+                                <Grid x:Name="GpAchPanel" Visibility="Collapsed">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock x:Name="GpAchSummary" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <ProgressBar x:Name="GpAchBar" Grid.Row="1" Style="{StaticResource SlimBar}" Margin="0,10,0,16" Visibility="Collapsed"/>
+                                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-6,0">
+                                        <StackPanel x:Name="GpAchList" Margin="6,4,6,30"/>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- ================= Settings (profile > Configurações) ================= -->
+        <Grid x:Name="SettingsPage" Grid.RowSpan="2" Visibility="Collapsed" Panel.ZIndex="40" Background="{StaticResource Bg}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="456"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Rectangle Grid.ColumnSpan="2" IsHitTestVisible="False">
+                <Rectangle.Fill>
+                    <RadialGradientBrush Center="0.92,0.9" RadiusX="0.7" RadiusY="0.7">
+                        <GradientStop Color="#55402E78" Offset="0"/>
+                        <GradientStop Color="#0006080C" Offset="1"/>
+                    </RadialGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <StackPanel Margin="24,70,16,0">
+                <TextBlock Text="Ajustes" FontSize="54" FontWeight="Bold" Foreground="{StaticResource Text}" Margin="0,0,0,34"/>
+                <StackPanel Orientation="Horizontal" Margin="16,0,0,22">
+                    <Border Width="52" Height="52" CornerRadius="26" Background="{StaticResource PillSel}">
+                        <Grid local:Round.Radius="26">
+                            <TextBlock x:Name="SetLetter" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Image x:Name="SetAvatar" Stretch="UniformToFill"/>
+                        </Grid>
+                    </Border>
+                    <TextBlock x:Name="SetName" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" Margin="16,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
+                </StackPanel>
+                <ToggleButton x:Name="SecSystem" Style="{StaticResource SideItem}" Content="Sistema" Tag="System" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
+                <ToggleButton x:Name="SecInterface" Style="{StaticResource SideItem}" Content="Interface" Tag="Interface" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
+                <ToggleButton x:Name="SecIntegrations" Style="{StaticResource SideItem}" Content="Integrações" Tag="Integrations" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
+            </StackPanel>
+            <Grid Grid.Column="1" Margin="40,100,80,0">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <TextBlock x:Name="SetTitle" FontSize="34" FontWeight="SemiBold" Margin="0,0,0,26" Visibility="Collapsed"/>
+                <ScrollViewer x:Name="SetScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-8,0,-8,56">
+                    <StackPanel x:Name="SetRows" Margin="8,4,8,60"/>
+                </ScrollViewer>
+            </Grid>
+            <Button x:Name="SetClose" Grid.Column="1" Style="{StaticResource ToolButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,40,60,0" Width="56" Padding="0" Click="OnSettingsClose" ToolTip="Fechar (B)">
+                <local:Ico Data="{StaticResource IcoClose}" Width="24" Height="24"/>
+            </Button>
+        </Grid>
+
+        <!-- The same dimming over the top bar's background while a panel is open (the buttons stay above it) -->
+        <Rectangle x:Name="TopDim" Grid.Row="0" Fill="#70000000" Visibility="Collapsed" IsHitTestVisible="False" Panel.ZIndex="20"/>
+
+        <!-- Panels opened from the top bar (bell and profile) -->
+        <Grid x:Name="Overlay" Grid.Row="1" Visibility="Collapsed" Panel.ZIndex="50">
+            <Rectangle x:Name="OverlayDim" Fill="#70000000" MouseDown="OnOverlayDismiss"/>
+
+            <Border x:Name="NotifPanel" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="64,0,0,50" Width="580"
+                    CornerRadius="34" Background="#F20F141D" Padding="24,22,24,16">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <Grid Margin="4,0,0,14">
+                        <TextBlock Text="Notificações" FontSize="28" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="NoteReadAll" Style="{StaticResource ToolButton}" Height="46" FontSize="18" Click="OnReadAllClick" Content="Marcar todas como lidas"/>
+                            <Button x:Name="NoteClear" Style="{StaticResource ToolButton}" Height="46" FontSize="18" Margin="8,0,0,0" Click="OnClearNotesClick" Content="Limpar"/>
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
+                        <ToggleButton x:Name="NoteTabUnread" Style="{StaticResource TabPill}" FontSize="20" Content="Não lidas" Tag="Unread" Click="OnNoteTabClick"/>
+                        <ToggleButton x:Name="NoteTabAll" Style="{StaticResource TabPill}" FontSize="20" Content="Todos" Tag="All" Click="OnNoteTabClick"/>
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-6,0">
+                        <StackPanel Margin="6,4">
+                            <Border x:Name="NoteArt" Visibility="Collapsed" Background="{StaticResource Surface}" CornerRadius="10" Padding="18,14" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="Baixando capas e wallpapers" FontSize="22" FontWeight="SemiBold" Foreground="White"/>
+                                    <ProgressBar x:Name="NoteArtBar" Style="{StaticResource SlimBar}" Height="6" Margin="0,10,0,8" Minimum="0" Maximum="1"/>
+                                    <TextBlock x:Name="NoteArtText" FontSize="18" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="NoteArtStores" FontSize="16" Foreground="{StaticResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <Grid>
+                                <StackPanel x:Name="NoteList"/>
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top">
+                                    <local:EmptyArt Data="{StaticResource IcoBell}" Margin="0,20,0,0" Visibility="{Binding Visibility, ElementName=NoteEmpty}"/>
+                                    <TextBlock x:Name="NoteEmpty" FontSize="22" Foreground="{StaticResource TextSoft}" Margin="0,16,0,24" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" MaxWidth="520"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+
+            <Border x:Name="DownloadsPanel" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,64,50" Width="720" MaxHeight="880"
+                    CornerRadius="34" Background="#F20F141D" Padding="24,22,24,16">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <TextBlock Text="Downloads" FontSize="28" Margin="4,0,0,14"/>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-6,0">
+                        <Grid Margin="6,4">
+                            <StackPanel x:Name="DlList"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top">
+                                <local:EmptyArt Data="{StaticResource IcoDownload}" Margin="0,20,0,0" Visibility="{Binding Visibility, ElementName=DlEmpty}"/>
+                                <TextBlock x:Name="DlEmpty" Text="Nenhum download em andamento." FontSize="22" Foreground="{StaticResource TextSoft}" Margin="0,16,0,24" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" MaxWidth="520"/>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <Border x:Name="StatsPanel" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,40,0,30" Width="1560" MaxHeight="960"
+                    CornerRadius="34" Background="#F20F141D" Padding="24,22,24,16">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <TextBlock Text="Estatísticas" FontSize="38" FontWeight="Bold" Margin="6,0,0,16"/>
+                    <ScrollViewer x:Name="StatsScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False">
+                        <ContentControl x:Name="StatsHost" Focusable="False" Margin="4,0"/>
+                    </ScrollViewer>
+                    <Button x:Name="StatsClose" Grid.Row="2" PreviewKeyDown="OnStatsKey" Style="{StaticResource GameRow}" Click="OnStatsCloseClick" Margin="0,10,0,0"><TextBlock Text="Voltar" FontSize="24" Margin="12,8"/></Button>
+                </Grid>
+            </Border>
+
+            <Border x:Name="AudioPanel" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,64,50" Width="620"
+                    CornerRadius="34" Background="#F20F141D" Padding="24,22,24,20">
+                <StackPanel>
+                    <TextBlock Text="Áudio" FontSize="28" Margin="4,0,0,14"/>
+                    <Button x:Name="VolumeRow" Style="{StaticResource GameRow}" Click="OnVolumeClick">
+                        <Grid Margin="10,12">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <local:Ico Data="{StaticResource IcoVolume}" Width="30" Height="30" x:Name="VolumeIcon" Margin="7,0,7,0"/>
+                            <Grid Grid.Column="1" Height="10" Margin="8,0,16,0" VerticalAlignment="Center">
+                                <Border Background="#2A3342" CornerRadius="5"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition x:Name="VolFillCol" Width="0.5*"/><ColumnDefinition x:Name="VolRestCol" Width="0.5*"/></Grid.ColumnDefinitions>
+                                    <Border Background="White" CornerRadius="5"/>
+                                </Grid>
+                            </Grid>
+                            <TextBlock x:Name="VolumeText" Grid.Column="2" FontSize="24" Width="76" TextAlignment="Right"/>
+                        </Grid>
+                    </Button>
+                    <TextBlock Text="◀ ▶ ajusta o volume  ·  A silencia" FontSize="15" Foreground="{StaticResource TextMuted}" Margin="12,-2,0,6"/>
+                    <TextBlock Text="Saída de áudio" FontSize="18" Foreground="{StaticResource TextMuted}" Margin="12,12,0,6"/>
+                    <StackPanel x:Name="AudioDevices"/>
+                    <Rectangle Height="1" Fill="#2A3342" Margin="12,8"/>
+                    <Button x:Name="BluetoothButton" Style="{StaticResource GameRow}" Click="OnBluetoothClick">
+                        <StackPanel Orientation="Horizontal" Margin="10,10"><local:Ico Data="{StaticResource IcoBluetooth}" Width="30" Height="30" Margin="7,0,7,0"/><TextBlock Text="Conectar fone sem fio" FontSize="24"/></StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="NetworkPanel" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,64,50" Width="620" MaxHeight="880"
+                    CornerRadius="34" Background="#F20F141D" Padding="24,22,24,16">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <TextBlock Text="Rede" FontSize="28" Margin="4,0,0,12"/>
+                    <StackPanel Grid.Row="1">
+                        <Border x:Name="NetWired" Visibility="Collapsed" CornerRadius="16" Background="{StaticResource Surface}" Padding="18,14" Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal">
+                                <local:Ico Data="{StaticResource IcoWired}" Width="30" Height="30" Margin="7,0,7,0"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Conexão cabeada" FontSize="24" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="NetWiredText" FontSize="16" Foreground="{StaticResource TextSoft}" TextTrimming="CharacterEllipsis" MaxWidth="440"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="NetRefresh" Style="{StaticResource GameRow}" Click="OnNetRefreshClick">
+                            <StackPanel Orientation="Horizontal" Margin="10,8"><local:Ico Data="{StaticResource IcoRefresh}" Width="26" Height="26" Margin="9,0,9,0"/><TextBlock x:Name="NetWifiTitle" Text="Wi-Fi · atualizar redes" FontSize="22"/></StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <ScrollViewer x:Name="NetScroll" Grid.Row="2" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-6,0" MaxHeight="620">
+                        <Grid Margin="6,4">
+                            <StackPanel x:Name="NetList"/>
+                            <TextBlock x:Name="NetNote" FontSize="20" Foreground="{StaticResource TextMuted}" Margin="8,16,0,16" TextWrapping="Wrap"/>
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <Border x:Name="PowerPanel" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,64,50" Width="540" MaxHeight="1020" CornerRadius="34" Background="#F20F141D" BorderBrush="#1FFFFFFF" BorderThickness="1" Padding="26,34,26,30">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="4,0,0,26">
+                        <Border Width="88" Height="88" CornerRadius="44" Background="{StaticResource PillSel}" BorderThickness="2" BorderBrush="#40FFFFFF">
+                            <Grid local:Round.Radius="42">
+                                <TextBlock x:Name="ProfileLetter" FontSize="36" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Image x:Name="ProfileAvatar" Stretch="UniformToFill"/>
+                            </Grid>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center" Margin="18,0,0,0">
+                            <TextBlock x:Name="ProfileName" FontSize="32" FontWeight="Bold" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
+                            <TextBlock x:Name="ProfileSub" FontSize="19" Foreground="{StaticResource TextSoft}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <TextBlock Text="Áudio" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="6,10,0,10"/>
+                    <Button x:Name="PowerFirst" Style="{StaticResource QuickTile}" Tag="Audio" Click="OnPowerAction">
+                        <StackPanel>
+                            <Grid>
+                                <StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoVolume}" Width="26" Height="26"/><TextBlock Text="Volume" FontSize="22" Margin="12,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                                <TextBlock x:Name="QuickAudioText" FontSize="22" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+                            <ProgressBar x:Name="QuickVolumeBar" Style="{StaticResource SlimBar}" Maximum="100" Margin="0,12,0,0"/>
+                        </StackPanel>
+                    </Button>
+
+                    <TextBlock Text="Rede" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="6,10,0,10"/>
+                    <Button Style="{StaticResource QuickTile}" Tag="Network" Click="OnPowerAction">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoWifi}" Width="26" Height="26"/><TextBlock x:Name="QuickNetName" Text="Rede" FontSize="22" Margin="12,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                            <TextBlock x:Name="QuickNetText" FontSize="20" Foreground="#5EE6A8" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+                        </Grid>
+                    </Button>
+
+                    <TextBlock Text="Atalhos" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="6,10,0,10"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Button Style="{StaticResource QuickTile}" Tag="Downloads" Click="OnPowerAction" Grid.Row="0" Grid.Column="0">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><local:Ico Data="{StaticResource IcoDownload}" Width="24" Height="24"/><TextBlock x:Name="ProfileDownloadsText" Text="Downloads" FontSize="20" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource QuickTile}" Tag="Stats" Click="OnPowerAction" Grid.Row="0" Grid.Column="2">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><local:Ico Data="{StaticResource IcoChart}" Width="24" Height="24"/><TextBlock Text="Estatísticas" FontSize="20" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                        </Button>
+                        <Button x:Name="DesktopModeButton" Style="{StaticResource QuickTile}" Tag="Desktop" Click="OnPowerAction" Grid.Row="1" Grid.Column="0">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><local:Ico Data="{StaticResource IcoMonitor}" Width="24" Height="24"/><TextBlock Text="Modo desktop" FontSize="20" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource QuickTile}" Tag="Settings" Click="OnPowerAction" Grid.Row="1" Grid.Column="2">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><local:Ico Data="{StaticResource IcoGear}" Width="24" Height="24"/><TextBlock Text="Configurações" FontSize="20" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource QuickTile}" Tag="Refresh" Click="OnPowerAction" Grid.Row="2" Grid.Column="0">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><local:Ico Data="{StaticResource IcoRefresh}" Width="24" Height="24"/><TextBlock Text="Atualizar a biblioteca" FontSize="16" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource QuickTile}" Tag="Exit" Click="OnPowerAction" Grid.Row="2" Grid.Column="2">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><local:Ico Data="{StaticResource IcoClose}" Width="24" Height="24"/><TextBlock Text="Sair do launcher" FontSize="18" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                        </Button>
+                    </Grid>
+
+                    <Grid Margin="0,18,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Button Style="{StaticResource QuickTile}" Tag="Sleep" Click="OnPowerAction" Margin="0">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><local:Ico Data="{StaticResource IcoMoon}" Width="20" Height="20"/><TextBlock x:Name="PowerSleepText" Text="Suspender" FontSize="17" FontWeight="SemiBold" Margin="8,0,0,0"/></StackPanel>
+                        </Button>
+                        <Button Grid.Column="2" Style="{StaticResource QuickTile}" Tag="Restart" Click="OnPowerAction" Margin="0">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><local:Ico Data="{StaticResource IcoRefresh}" Width="20" Height="20"/><TextBlock x:Name="PowerRestartText" Text="Reiniciar" FontSize="17" FontWeight="SemiBold" Margin="8,0,0,0" TextWrapping="Wrap"/></StackPanel>
+                        </Button>
+                        <Button Grid.Column="4" Style="{StaticResource QuickTile}" Tag="Shutdown" Click="OnPowerAction" Margin="0">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><local:Ico Data="{StaticResource IcoPower}" Width="20" Height="20" Foreground="#FF7A8A"/><TextBlock x:Name="PowerShutdownText" Text="Desligar" FontSize="17" FontWeight="SemiBold" Margin="8,0,0,0" Foreground="#FF7A8A" TextWrapping="Wrap"/></StackPanel>
+                        </Button>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- "Abrindo em 5 segundos": countdown before the game starts -->
+        <Grid x:Name="LaunchDialog" Grid.RowSpan="2" Visibility="Collapsed" Background="#FF06080C" Panel.ZIndex="90"
+              KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.TabNavigation="Contained">
+            <Image x:Name="LaunchBackdrop" Stretch="UniformToFill" Opacity="0.30" IsHitTestVisible="False"/>
+            <Rectangle IsHitTestVisible="False">
+                <Rectangle.Fill>
+                    <RadialGradientBrush Center="0.5,0.45" RadiusX="0.75" RadiusY="0.75">
+                        <GradientStop Color="#2206080C" Offset="0"/>
+                        <GradientStop Color="#F206080C" Offset="1"/>
+                    </RadialGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <StackPanel VerticalAlignment="Top" HorizontalAlignment="Center" Orientation="Horizontal" Margin="0,64,0,0">
+                <Border Width="34" Height="34" CornerRadius="10" Margin="0,0,12,0" Background="{StaticResource AccentGrad}" Effect="{StaticResource GlowSoft}">
+                    <local:Ico Data="{StaticResource IcoXenon}" Width="20" Height="20" Foreground="#06080C" StrokeWidth="2.6"/>
+                </Border>
+                <TextBlock Text="XENON" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" Foreground="{StaticResource Text}"/>
+            </StackPanel>
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Border Width="168" Height="236" CornerRadius="22" HorizontalAlignment="Center" Background="{StaticResource Surface}" Effect="{StaticResource Glow}">
+                    <Border.Clip><RectangleGeometry Rect="0,0,168,236" RadiusX="22" RadiusY="22"/></Border.Clip>
+                    <Image x:Name="LaunchCover" Stretch="UniformToFill"/>
+                </Border>
+                <TextBlock x:Name="LaunchName" FontSize="34" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="900" Margin="0,34,0,0"/>
+                <TextBlock x:Name="LaunchCount" Text="Abrindo em 5 segundos" FontSize="20" Foreground="#C8FFFFFF" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                <Border Width="440" Height="5" CornerRadius="3" Background="#22FFFFFF" Margin="0,26,0,0" ClipToBounds="True">
+                    <Rectangle x:Name="LaunchBar" Fill="{StaticResource AccentGrad}" HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5"/>
+                </Border>
+                <Button x:Name="LaunchCancel" Style="{StaticResource DialogButton}" Content="Cancelar inicialização" HorizontalAlignment="Center" Margin="0,34,0,0" Click="OnLaunchCancelClick"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- Notification cards slide in here -->
+        <StackPanel x:Name="ToastHost" Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,104,44,0" IsHitTestVisible="False" Panel.ZIndex="95"/>
+
+        <!-- Opening animation -->
+        <Grid x:Name="Splash" Grid.RowSpan="2" Background="{StaticResource Bg}" Panel.ZIndex="100">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Grid Width="120" Height="120" HorizontalAlignment="Center">
+                    <Ellipse x:Name="SplashRipple" Width="120" Height="120" Stroke="{StaticResource Ring}" StrokeThickness="2" Opacity="0"/>
+                    <Border x:Name="SplashMark" Width="104" Height="104" CornerRadius="30" Background="{StaticResource AccentGrad}" Effect="{StaticResource Glow}" Opacity="0">
+                        <local:Ico Data="{StaticResource IcoXenon}" Width="56" Height="56" Foreground="#06080C" StrokeWidth="2.6"/>
+                    </Border>
+                </Grid>
+                <StackPanel x:Name="SplashWord" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,34,0,0"/>
+                <Border Width="260" Height="3" CornerRadius="2" Background="#1AFFFFFF" Margin="0,30,0,0" ClipToBounds="True" HorizontalAlignment="Center">
+                    <Rectangle x:Name="SplashLine" Fill="{StaticResource AccentGrad}"/>
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <!-- On-screen keyboard (Y opens it for the search, B closes it) -->
+        <Border x:Name="OskPanel" Grid.RowSpan="2" Visibility="Collapsed" VerticalAlignment="Bottom" Panel.ZIndex="60" Padding="90,22,90,64" BorderBrush="#1FFFFFFF" BorderThickness="0,1.5,0,0">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#FA101A2A" Offset="0"/>
+                    <GradientStop Color="#FF06080C" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.Background>
+            <StackPanel KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.TabNavigation="Contained">
+                <TextBlock x:Name="OskText" Visibility="Collapsed"/>
+                <StackPanel x:Name="OskRows"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Hint line (controller buttons) -->
+        <Grid Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,80,12" Panel.ZIndex="60" IsHitTestVisible="False">
+            <StackPanel x:Name="HintBar" Orientation="Horizontal"/>
+            <TextBlock x:Name="Hint" FontSize="18" Foreground="{StaticResource TextSoft}" Visibility="Collapsed"/>
+        </Grid>
+    </Grid>
+</Window>
