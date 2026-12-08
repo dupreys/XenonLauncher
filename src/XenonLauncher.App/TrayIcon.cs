@@ -9,13 +9,14 @@ namespace XenonLauncher.App;
 internal sealed class TrayIcon : IDisposable
 {
     private const int CallbackMessage = 0x8001; // WM_APP + 1
-    private const int Open = 1, Fullscreen = 2, Quit = 3;
-
     private readonly HwndSource _source;
     private readonly uint _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     private readonly string _tip;
     private IntPtr _icon;
     private bool _added;
+
+    /// <summary>Right click: the cursor position in screen pixels (the owner shows its own menu there).</summary>
+    public event Action<int, int>? MenuRequested;
 
     public event Action? OpenRequested;
     public event Action? FullscreenRequested;
@@ -90,26 +91,9 @@ internal sealed class TrayIcon : IDisposable
 
     private void ShowMenu()
     {
-        var menu = CreatePopupMenu();
-        if (menu == IntPtr.Zero) return;
-        try
-        {
-            AppendMenu(menu, 0, Open, "Abrir o XenonLauncher");
-            if (ModeSwitch.Available) AppendMenu(menu, 0, Fullscreen, "Modo tela cheia");
-            AppendMenu(menu, 0x800 /* separator */, 0, null);
-            AppendMenu(menu, 0, Quit, "Sair do XenonLauncher");
-            GetCursorPos(out var point);
-            SetForegroundWindow(_source.Handle); // without this the menu would not close when clicking elsewhere
-            var command = TrackPopupMenuEx(menu, 0x0100 | 0x0002 | 0x0020 /* return the command, right button, above the cursor */, point.X, point.Y, _source.Handle, IntPtr.Zero);
-            PostMessage(_source.Handle, 0, IntPtr.Zero, IntPtr.Zero);
-            switch (command)
-            {
-                case Open: OpenRequested?.Invoke(); break;
-                case Fullscreen: FullscreenRequested?.Invoke(); break;
-                case Quit: ExitRequested?.Invoke(); break;
-            }
-        }
-        finally { DestroyMenu(menu); }
+        GetCursorPos(out var point);
+        SetForegroundWindow(_source.Handle); // so the menu window can take the focus (and closes when the user clicks elsewhere)
+        MenuRequested?.Invoke(point.X, point.Y);
     }
 
     public void Dispose()

@@ -21,6 +21,10 @@ public partial class MainWindow
         public int Misses;
         public bool Stopping;
         public bool Suspended;   // frozen and muted: the launcher (or the in-game menu) is in front
+        public bool IsApp;       // an app opened from the launcher: listed and closable from the menu, never paused
+        public bool Explorer;    // File Explorer: its windows (class CabinetWClass), since explorer.exe is also the desktop
+        public string? Exe;      // the app's executable
+        public long CommitBytes; // memory the game holds while paused
         public bool NoFreeze;    // anti-cheat: only muted
         public bool WasFront;    // the game had the screen at least once
         public DateTime ResumedAt = DateTime.MinValue;
@@ -62,38 +66,46 @@ public partial class MainWindow
         {
             var snapshot = _runs.Values.ToList();
             if (snapshot.Count == 0) { BackgroundPad.SetActive(false); _runTimer.Stop(); return; }
-            var folders = snapshot.Select(r => r.Folder).Distinct().ToList();
-            var open = await Task.Run(() => folders.ToDictionary(f => f, f => FindProcesses(f).Count > 0));
+            var open = await Task.Run(() => snapshot.ToDictionary(r => r.Card.Key, IsRunOpen));
             var (frontPid, frontPath) = await Task.Run(ForegroundProcess);
+            var frontWindow = GetForegroundWindow();
             var launcherFront = frontPid == Environment.ProcessId;
 
             var backToLauncher = false;
             foreach (var run in snapshot)
             {
                 if (!_runs.ContainsKey(run.Card.Key)) continue;
-                var found = open[run.Folder];
+                var found = open.TryGetValue(run.Card.Key, out var isOpen) && isOpen;
                 if (found)
                 {
                     run.Misses = 0; run.Running = true;
-                    var gameFront = frontPath is not null && ProcessScope.IsInside(run.Folder, frontPath);
+                    var gameFront = IsRunInFront(run, frontPath, frontWindow);
                     if (gameFront) run.WasFront = true;
                     // The launcher came to the front while the game was running (Home, Alt+Tab, the shell): the game is paused and muted.
-                    else if (launcherFront && run.WasFront && !run.Suspended && !run.Stopping && DateTime.UtcNow - run.ResumedAt > TimeSpan.FromSeconds(6)) _ = SuspendRunAsync(run);
+                    else if (launcherFront && run.WasFront && Cfg.QuickResume && !run.Suspended && !run.IsApp && !run.Stopping && DateTime.UtcNow - run.ResumedAt > TimeSpan.FromSeconds(6)) _ = SuspendRunAsync(run);
                     continue;
                 }
                 if (run.Running)
                 {
-                    if (++run.Misses >= 2) { _runs.Remove(run.Card.Key); PlayLog.Finish(run.Card, run.Started); backToLauncher = true; } // the game closed
+                    if (++run.Misses >= 2)
+                    {
+                        _runs.Remove(run.Card.Key); // the game (or app) closed
+                        if (!run.IsApp) { PlayLog.Finish(run.Card, run.Started); backToLauncher = true; }
+                    }
                 }
                 else if (DateTime.UtcNow - run.Started > TimeSpan.FromSeconds(45)) // it never opened: close what is left of it
                 {
                     _runs.Remove(run.Card.Key);
+                    if (run.IsApp) continue; // an app that did not show up as a process (it was already open, or hands over to another): nothing to close
                     var leftover = run.Folder;
                     _ = Task.Run(() => KillAll(leftover));
                     Say($"{run.Card.Name} não abriu. Encerrei o que ficou travado.");
                 }
             }
-            _gameInFront = _runs.Values.Any(r => r.Running && !r.Suspended && frontPath is not null && ProcessScope.IsInside(r.Folder, frontPath));
+            var inFront = _runs.Values.Where(r => r.Running && !r.Suspended && IsRunInFront(r, frontPath, frontWindow)).ToList();
+            _gameInFront = inFront.Count > 0;
+            _frontRun = inFront.OrderBy(r => r.IsApp).FirstOrDefault(); // a game wins over a launcher of games such as Steam
+            UpdatePerfOverlay();
             BackgroundPad.SetActive(_runs.Count > 0); // the controller is read in the background while a game is open
             UpdatePlayButton();
             if (_runs.Count == 0) _runTimer.Stop();
@@ -111,12 +123,14 @@ public partial class MainWindow
         _gameInFront = false;
         var folder = run.Folder;
         var firstTime = !run.NoFreeze;
+        var noSuspend = Cfg.NoSuspend.Contains(run.Card.Key); // the user turned Quick Resume off for this game: it is only muted
         XboxMode.Note($"Pausando {run.Card.Name}…");
         var work = Task.Run(() =>
         {
             GameFreeze.Mute(folder, true); // silence first: a frozen game cannot answer the audio service
             XboxMode.Note("Pausa: som cortado.");
-            if (GameFreeze.IsBlocked(folder)) { run.NoFreeze = true; return; }
+            if (GameFreeze.IsBlocked(folder) || noSuspend) { run.NoFreeze = true; return; }
+            run.CommitBytes = GameFreeze.CommitOf(folder);
             GameFreeze.Suspend(folder);
             XboxMode.Note("Pausa: processos congelados.");
             GameFreeze.Trim(folder);
@@ -125,7 +139,7 @@ public partial class MainWindow
         try { await work.WaitAsync(TimeSpan.FromSeconds(8)); }
         catch (TimeoutException) { XboxMode.Note("Pausa: demorou mais de 8 s, seguindo sem esperar."); }
         UpdatePlayButton();
-        if (run.NoFreeze) { if (firstTime) Say($"{run.Card.Name} usa anti-cheat: só silenciei, não dá para pausar."); }
+        if (run.NoFreeze) { if (firstTime) Say($"{run.Card.Name} não pode ser pausado (anti-cheat ou desligado nas opções do jogo): só silenciei."); }
         else if (announce) Say($"{run.Card.Name} está pausado. Aperte Continuar para voltar.");
     }
 
@@ -215,6 +229,7 @@ public partial class MainWindow
         run.Stopping = true;
         UpdatePlayButton();
         var folder = run.Folder;
+        if (run.IsApp) await Task.Run(() => CloseApp(run, force: true)); else
         await Task.Run(() => KillAll(folder));
         _runs.Remove(run.Card.Key);
         UpdateTopmost(raise: false);
@@ -230,6 +245,7 @@ public partial class MainWindow
         UpdatePlayButton();
         try
         {
+            if (run.IsApp) { await Task.Run(() => CloseApp(run)); run.Stopping = false; UpdatePlayButton(); return; }
             await Task.Run(() =>
             {
                 var processes = FindProcesses(run.Folder);

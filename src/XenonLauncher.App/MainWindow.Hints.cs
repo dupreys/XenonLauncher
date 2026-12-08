@@ -33,7 +33,7 @@ public partial class MainWindow
         AddHint("A", "Detalhes");
         AddHint("Start", "Jogar");
         AddHint("B", "Voltar");
-        AddHint("X", "Favoritar");
+        AddHint("X", FocusedLiveRun() is not null ? "Fechar jogo" : "Favoritar");
         AddHint("Y", "Pesquisar");
         AddHint("LB", "", "RB", "Páginas");
         if (_page is "Library" or "Store") AddHint("LT", "", "RT", "Trocar de aba");

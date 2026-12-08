@@ -1,18 +1,33 @@
 # XenonLauncher: notas de versão
 
-## v1.0.1
+## v1.0.2
 
-- Opções de inicialização por jogo (por exemplo `-windowed`), na tela de opções do jogo, nos dois modos. Valem para Steam, GOG, jogos adicionados à mão e jogos da Epic instalados pelo Xenon.
-- Downloads em fila: um de cada vez, com Subir, Descer e Remover para os que esperam.
-- A atualização do XenonLauncher só é instalada com nenhum jogo aberto (ela fica baixada e espera).
-- Resolução e taxa de atualização da tela em Configurações > Sistema, com reversão automática em 15 segundos se você não confirmar.
-- O Modo TV foi substituído pela **Escala da interface** (100% a 200%, em Configurações > Interface). 200% é o tamanho anterior, bom para TV; 100% deixa tudo menor para monitores pequenos.
-- Ao entrar no Modo Xbox do Windows, um launcher já aberto no modo desktop muda sozinho para tela cheia.
-- **Menu dentro do jogo:** segure Select (View) + Start (Menu) por 1 segundo com um jogo aberto: o menu abre por cima do jogo, sem tirar o foco dele, e o jogo é pausado (congelado e sem som). Escolha continuar, voltar à biblioteca, fechar, forçar fechamento, suspender, reiniciar ou desligar. O controle passa a ser lido também em segundo plano (Raw Input), o que faz o atalho funcionar no Modo Xbox. Ao voltar para o launcher durante o jogo, ele também é pausado, e o botão vira Continuar.
-- Atualizações de jogos da Steam: o launcher avisa quando um jogo tem atualização na fila da Steam e o botão Atualizar pede à Steam para começar, com o andamento em Downloads.
-- **Aviso de atualização no card:** jogos com atualização pendente (Steam, Epic, GOG) mostram a etiqueta "Atualização disponível" no card da Home e da Biblioteca; atualiza sozinha quando a checagem muda.
-- **Quick Resume (como no Scarlett):** ao voltar para o launcher o jogo é pausado (congelado, mudo e com a memória tirada da RAM). A Home ganha a faixa **Jogos abertos** com os jogos abertos/pausados (etiquetas "Aberto"/"Pausado"); um clique acorda o jogo e traz a janela para frente (espera a janela responder). Jogos com anti-cheat (EasyAntiCheat/BattlEye) só são silenciados. Com pouca memória (< 10 GB livres) ao abrir outro jogo, o pausado mais antigo é fechado.
-- **Atualizar jogo da Steam:** o botão agora abre a Steam já na página do jogo (`steam://nav/games/details/ID`), onde fica o botão Atualizar. Pausa do jogo registra cada etapa em `xbox-mode.log` e não trava mais esperando mais de 8 s.
+Novidades
+
+- **Quick Resume:** ao voltar ao launcher, o jogo aberto é pausado (congelado, sem som e com a memória liberada) e fica na faixa **Jogos abertos** da Home, com as etiquetas "Aberto" e "Pausado". Um clique acorda o jogo exatamente onde parou. Jogos com anti-cheat (EasyAntiCheat, BattlEye) só são silenciados. Com pouca memória ao abrir outro jogo, o pausado mais antigo é fechado, usando o mesmo cálculo de memória do Scarlett. Os pausados sobrevivem à troca de modo e ao reinício do launcher.
+- **Quick Resume configurável** (Configurações > Jogos): liga/desliga, onde ficam os jogos abertos (faixa própria ou no começo de Recentes), memória reservada (4 a 24 GB) e pausar os jogos antes do PC dormir. Em cada jogo, Opções do jogo > Quick Resume permite nunca pausá-lo.
+- **Aplicativos em Jogos abertos:** Steam, navegador, Explorador de Arquivos e outros aplicativos abertos pelo launcher aparecem junto com os jogos e podem ser fechados pelo menu. Eles nunca são congelados.
+- **Menu dentro do jogo, com cara de console:** segure Select + Start por 1 segundo para abrir o menu por cima do jogo (também no Modo Xbox, com leitura do controle em segundo plano). A arte do jogo fica escurecida ao fundo; à esquerda ficam o nome, o tempo da sessão, um grande botão Continuar e uma grade com Suspender jogo, Voltar à biblioteca, Fechar, Forçar fechamento, Dormir o PC, Reiniciar e Desligar (direcionais movem pela grade). À direita, tempo jogado, último jogo e as **conquistas**, com as desbloqueadas mais recentes primeiro e depois as próximas a desbloquear (jogos da Steam e da Epic). Também abre sobre aplicativos, sem o painel de conquistas. Os botões **Contador de FPS** (ligar/desligar e formato) e **Energia** (dormir, reiniciar, desligar) abrem submenus, com Voltar (B), para o menu caber na tela; o contador volta quando você continua o jogo.
+- **Overlay de desempenho:** FPS, tempo de quadro, CPU, GPU, RAM e bateria por cima do jogo, em quatro layouts (Mínimo, Em linha, Compacto e Completo), com posição e tamanho à escolha. O FPS precisa de uma permissão do Windows dada uma vez (Configurações > Jogos > Contador de FPS). O FPS também funciona com jogos Direct3D 9 e, quando o jogo não emite eventos DXGI (OpenGL, Vulkan, jogos antigos da GOG), usa os eventos do kernel gráfico.
+- **Aviso de atualização no card:** jogos com atualização pendente na Steam, Epic ou GOG mostram "Atualização disponível" nos cards. O botão Atualizar de um jogo da Steam abre a Steam já na página dele.
+- **Opções de inicialização por jogo** (por exemplo `-windowed`), nos dois modos.
+- **Downloads em fila:** um de cada vez, com Subir, Descer e Remover.
+- **Resolução da tela** em Configurações > Sistema, com reversão automática em 15 segundos.
+- **Escala da interface** (100% a 200%) no lugar do Modo TV. 200% é o tamanho anterior; 100% deixa tudo menor para monitores pequenos.
+- **Configurações reorganizadas em 5 abas:** Geral, Aparência, Jogos, Contas e Sistema. Opções que dependem de outra só aparecem quando ela está ligada.
+
+Melhorias
+
+- A atualização do XenonLauncher só é instalada com nenhum jogo aberto.
+- Ao entrar no Modo Xbox do Windows, o launcher aberto no modo desktop passa sozinho para tela cheia.
+
+- **Aba Amigos redesenhada para controle:** lista com todos os amigos (online primeiro, depois offline). Cada linha mostra avatar, nome, estado (Online/Ausente/Ocupado ou "Offline · visto há X") e, ao lado, o jogo atual ou o último jogo, com os botões **Abrir chat** (chat da Steam com teclado) e **Ver perfil** (abre o perfil na Steam). A aba abre já no primeiro amigo, no topo. Esquerda/direita alterna entre Chat e Perfil; cima/baixo troca de amigo.
+
+- **Bandeja do sistema (modo desktop):** o menu do ícone tem visual próprio (cores do modo desktop, ícone do jogo + nome) e mostra os últimos jogos jogados (até 8), iniciando o jogo direto dali, como no Playnite. O ícone agora fica na bandeja também com a janela aberta (quando "Continuar na bandeja ao fechar" está ligado).
+- **Loja:** os cards agora dividem a largura real da página em colunas iguais e preenchem a tela inteira, em qualquer resolução (acabou o espaço vazio ao lado na primeira abertura).
+
+- **Fechar jogos abertos pela Home:** com o foco num jogo ou aplicativo de "Jogos abertos" (ou nos Recentes), o botão X vira "Fechar jogo" (aperte duas vezes para confirmar). O jogo pausado é acordado e fechado normalmente.
+- **Tela "Abrindo o jogo":** a capa agora aparece inteira, sem cortar, em qualquer proporção.
 
 ## v1.0.0
 

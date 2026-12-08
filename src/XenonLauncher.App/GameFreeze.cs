@@ -38,11 +38,54 @@ internal static class GameFreeze
 
     [DllImport("kernel32.dll")] private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
 
-    /// <summary>Memory the system can still promise (RAM + page file): when it runs low, the oldest paused game is closed.</summary>
-    public static ulong FreeCommitBytes()
+    /// <summary>
+    /// Memory Windows can still promise (bytes): RAM + the page file at the size it can grow to, minus what everything holds. A page file
+    /// managed by Windows grows on its own up to 3x the RAM (and 1/8 of the drive) while the drive has room, so its current size is not the
+    /// limit. Same calculation as Scarlett's QuickResume.FreeCommit.
+    /// </summary>
+    public static long FreeCommitBytes()
     {
         var m = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
-        return GlobalMemoryStatusEx(ref m) ? m.AvailPageFile : ulong.MaxValue;
+        if (!GlobalMemoryStatusEx(ref m)) return long.MaxValue;
+        long used = (long)(m.TotalPageFile - m.AvailPageFile);
+        long limit = (long)m.TotalPageFile;
+        if (AutoPageFile.Value)
+        {
+            try
+            {
+                var drive = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\");
+                long ram = (long)m.TotalPhys;
+                long pfNow = Math.Max(0, (long)m.TotalPageFile - ram);
+                long pfMax = Math.Min(3 * ram, drive.TotalSize / 8);
+                pfMax = Math.Min(pfMax, pfNow + Math.Max(0, drive.AvailableFreeSpace - (2L << 30))); // keep 2 GB of the drive free
+                limit = ram + Math.Max(pfNow, pfMax);
+            }
+            catch (Exception) { }
+        }
+        return limit - used;
+    }
+
+    private static readonly Lazy<bool> AutoPageFile = new(() =>
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management");
+            if (key?.GetValue("PagingFiles") is string[] files) return files.Any(f => f.TrimStart().StartsWith("?:", StringComparison.Ordinal));
+        }
+        catch (Exception) { }
+        return false;
+    });
+
+    /// <summary>Memory the game's processes hold (private bytes): what closing it gives back.</summary>
+    public static long CommitOf(string folder)
+    {
+        long sum = 0;
+        foreach (var p in Targets(folder))
+        {
+            try { sum += p.PrivateMemorySize64; } catch (Exception) { }
+            finally { p.Dispose(); }
+        }
+        return sum;
     }
 
     /// <summary>Games with a kernel anti-cheat (Easy Anti-Cheat, BattlEye) cannot be frozen without being kicked: they are only muted.</summary>
@@ -93,6 +136,38 @@ internal static class GameFreeze
             finally { p.Dispose(); }
         }
     }
+
+    /// <summary>
+    /// The launcher is closing (or switching mode) with games paused: their freeze is turned into a plain process suspend, which outlives the
+    /// launcher, and the processes are listed so the next window can take them over. Returns pid + start time of each one.
+    /// </summary>
+    public static List<(int Pid, long Start)> Persist(string folder)
+    {
+        var list = new List<(int, long)>();
+        foreach (var p in Targets(folder))
+        {
+            try
+            {
+                var wasFrozen = Frozen.Remove(p.Id, out var state);
+                if (wasFrozen)
+                {
+                    var handle = OpenProcess(SuspendResume, false, p.Id);
+                    if (handle != IntPtr.Zero)
+                    {
+                        try { if (NtSuspendProcess(handle) >= 0) Suspended.Add(p.Id); } finally { CloseHandle(handle); }
+                    }
+                    state!.Dispose(); // thaws the state-change freeze: the plain suspend now holds the process
+                }
+                if (Suspended.Contains(p.Id)) list.Add((p.Id, p.StartTime.ToFileTimeUtc()));
+            }
+            catch (Exception) { }
+            finally { p.Dispose(); }
+        }
+        return list;
+    }
+
+    /// <summary>Processes that were left suspended by an earlier window: resuming them works as for any paused game.</summary>
+    public static void Adopt(IEnumerable<int> pids) { foreach (var pid in pids) Suspended.Add(pid); }
 
     public static void Resume(string folder)
     {

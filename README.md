@@ -18,7 +18,9 @@ Launcher de jogos para Windows em **tela cheia, feito para o controle**. Reúne 
 - **Estatísticas:** tempo jogado por dia e por semana, e os jogos mais jogados, com a quantidade de horas.
 - **Menu rápido (Select ou avatar):** perfil, volume, rede (Wi-Fi e cabo), Downloads, Estatísticas, Configurações e energia (suspender, reiniciar, desligar, modo desktop e sair). Áudio com escolha de saída e atalho para fones Bluetooth.
 - **Opções de inicialização por jogo** (ex.: `-windowed`) e troca de **resolução da tela** com reversão automática em 15 segundos.
-- **Menu dentro do jogo:** segure Select + Start com um jogo aberto para abrir o menu do launcher por cima dele (inclusive no Modo Xbox).
+- **Menu dentro do jogo:** segure Select + Start com um jogo aberto para abrir, por cima dele, um menu no estilo de console (inclusive no Modo Xbox): continuar, suspender, voltar à biblioteca, fechar, dormir, reiniciar ou desligar, com o tempo da sessão e as conquistas mais recentes do jogo ao lado.
+- **Quick Resume:** ao voltar ao launcher, o jogo aberto é pausado (congelado, sem som) e fica na faixa **Jogos abertos** da Home, junto com os aplicativos abertos. Um clique continua de onde parou; os pausados sobrevivem à troca de modo e ao reinício, e o launcher fecha o mais antigo se faltar memória. Configurável por jogo.
+- **Overlay de desempenho:** FPS, CPU, GPU, RAM e bateria por cima do jogo, em quatro layouts (Mínimo, Em linha, Compacto e Completo).
 - **Notificações:** cartões que deslizam no canto da tela (download pronto, atualização, avisos) e um sino com o histórico.
 - **Modo desktop:** janela no estilo do Explorador de Arquivos do Windows 11, com tema claro/escuro, bandeja do sistema e as mesmas funções. **F11** alterna entre os dois modos.
 - **Atualização automática e notas de versão** dentro do launcher, com instalador simples.
@@ -45,7 +47,7 @@ Teclado: setas, Enter, Esc, F (favoritar), P (jogar), F5 (atualizar), PageUp/Pag
 
 Baixe o instalador `XenonLauncher-Setup-<versão>.exe` na aba **Releases** do GitHub, execute e siga o assistente (não precisa instalar o .NET). Depois, o launcher avisa quando houver versão nova e atualiza por dentro.
 
-Para publicar uma versão: `git tag v1.0.1 && git push origin v1.0.1` (ou Actions > Release > Run workflow para gerar só o instalador). O texto da release vem da seção `## v<versão>` do `NOTAS_PROJETOS.md`.
+Para publicar uma versão: `git tag v1.0.2 && git push origin v1.0.2` (ou Actions > Release > Run workflow para gerar só o instalador). O texto da release vem da seção `## v<versão>` do `NOTAS_PROJETOS.md`.
 
 ## Como rodar a partir do código
 

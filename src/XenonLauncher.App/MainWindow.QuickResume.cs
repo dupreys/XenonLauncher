@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using XenonLauncher.Core;
 
 namespace XenonLauncher.App;
@@ -8,13 +9,14 @@ namespace XenonLauncher.App;
 // wait on the Home in the "Jogos abertos" shelf. One click wakes the game right where it was. Modelled on Scarlett's QuickResume.
 public partial class MainWindow
 {
-    private const ulong ReserveBytes = 10UL * 1024 * 1024 * 1024; // free commit below this: the oldest paused game is closed
+    private static long ReserveBytes => (long)Math.Clamp(App.Settings.QuickResumeReserveGb, 2, 32) << 30; // free commit below this: the oldest paused game is closed
+    private bool _adopted;
     private string _shelfSig = "";
 
     /// <summary>Keeps the "Jogos abertos" shelf and the badges of the tiles in step with the running games.</summary>
     private void RefreshOpenShelf()
     {
-        var live = _runs.Values.Where(r => !r.Stopping && (r.Running || r.Suspended)).OrderBy(r => r.Started).ToList();
+        var live = _runs.Values.Where(r => !r.Stopping && (r.Running || r.Suspended)).OrderBy(r => r.IsApp).ThenBy(r => r.Started).ToList();
         foreach (var card in _all)
         {
             var run = live.FirstOrDefault(r => r.Card.Key == card.Key);
@@ -23,14 +25,19 @@ public partial class MainWindow
         var sig = string.Join(",", live.Select(r => r.Card.Key));
         if (sig == _shelfSig) return;
         _shelfSig = sig;
-        OpenRow.ItemsSource = live.Select(r => r.Card).ToList();
-        OpenShelf.Visibility = live.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var inRow = App.Settings.QuickResumePlace == "Row";
+        OpenRow.ItemsSource = inRow ? null : live.Select(r => r.Card).ToList();
+        OpenShelf.Visibility = live.Count > 0 && !inRow ? Visibility.Visible : Visibility.Collapsed;
+        if (inRow) { _homeSig = ""; Rebuild(); } // the games take the first places of Recentes
     }
 
-    private void OnOpenClick(object sender, RoutedEventArgs e)
+    /// <summary>The open and paused games, in the order of the shelf (used when they are shown at the start of Recentes).</summary>
+    private List<GameCard> LiveCards() => _runs.Values.Where(r => !r.Stopping && (r.Running || r.Suspended)).OrderBy(r => r.IsApp).ThenBy(r => r.Started).Select(r => r.Card).ToList();
+
+    private void ActivateRun(GameRun run)
     {
-        if (sender is not FrameworkElement { DataContext: GameCard card } || !_runs.TryGetValue(card.Key, out var run)) return;
-        if (run.Suspended) _ = ResumeRunAsync(run, toFront: true);
+        if (run.IsApp) _ = Task.Run(() => BringRunToFront(run));
+        else if (run.Suspended) _ = ResumeRunAsync(run, toFront: true);
         else
         {
             var folder = run.Folder;
@@ -46,26 +53,124 @@ public partial class MainWindow
         }
     }
 
+    // ---- Paused games survive a mode switch or a restart of the launcher -----------------------------------------------------------
+
+    /// <summary>The window is closing: paused games stay paused (as plain suspended processes) and are listed in a file.</summary>
+    private void SaveRuns()
+    {
+        var saved = new List<QuickResumeStore.Saved>();
+        foreach (var run in _runs.Values.Where(r => r.Suspended && !r.IsApp).ToList())
+        {
+            var procs = GameFreeze.Persist(run.Folder);
+            if (procs.Count == 0) { GameFreeze.Mute(run.Folder, false); continue; }
+            saved.Add(new QuickResumeStore.Saved { Key = run.Card.Key, Folder = run.Folder, Started = run.Started, CommitBytes = run.CommitBytes, Pids = procs.Select(p => p.Pid).ToList(), Starts = procs.Select(p => p.Start).ToList() });
+        }
+        // games that were running (not paused) simply keep running
+        QuickResumeStore.Save(saved);
+    }
+
+    /// <summary>Takes over the games an earlier window (or an earlier run of the launcher) left paused. Called when the library is known.</summary>
+    private void AdoptSaved()
+    {
+        if (_adopted) return;
+        _adopted = true;
+        foreach (var entry in QuickResumeStore.TakeAlive())
+        {
+            var card = _all.FirstOrDefault(c => c.Key == entry.Key);
+            if (card is null || _runs.ContainsKey(entry.Key)) { GameFreeze.Adopt(entry.Pids); GameFreeze.Resume(entry.Folder); GameFreeze.Mute(entry.Folder, false); continue; }
+            GameFreeze.Adopt(entry.Pids);
+            _runs[entry.Key] = new GameRun { Card = card, Folder = entry.Folder, Started = entry.Started, Running = true, Suspended = true, WasFront = true, CommitBytes = entry.CommitBytes, ResumedAt = DateTime.MinValue };
+            XboxMode.Note($"Jogo pausado reaproveitado: {card.Name}");
+        }
+        if (_runs.Count > 0) { BackgroundPad.SetActive(true); _runTimer.Start(); UpdatePlayButton(); }
+    }
+
+    // ---- Sleep: the games are paused before the PC goes to sleep --------------------------------------------------------------------
+
+    private void OnPowerMode(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode != Microsoft.Win32.PowerModes.Suspend || !App.Settings.SleepFreeze) return;
+        List<GameRun> todo = new();
+        try { Dispatcher.Invoke(() => todo = _runs.Values.Where(r => !r.IsApp && !r.Suspended && !r.Stopping && r.Running && !App.Settings.NoSuspend.Contains(r.Card.Key)).ToList()); }
+        catch (Exception) { return; }
+        foreach (var run in todo)
+        {
+            try
+            {
+                XboxMode.Note($"O PC vai dormir: pausando {run.Card.Name}");
+                GameFreeze.Mute(run.Folder, true);
+                if (GameFreeze.IsBlocked(run.Folder)) { run.NoFreeze = true; continue; }
+                run.CommitBytes = GameFreeze.CommitOf(run.Folder);
+                GameFreeze.Suspend(run.Folder);
+                GameFreeze.Trim(run.Folder);
+            }
+            catch (Exception) { }
+        }
+        Dispatcher.BeginInvoke(new Action(() => { foreach (var r in todo) r.Suspended = true; UpdatePlayButton(); }));
+    }
+
+    private string? _closeArmedKey;
+    private DateTime _closeArmedAt;
+
+    /// <summary>The open or paused game under the focus on the Home (shelf or Recentes), if any.</summary>
+    private GameRun? FocusedLiveRun() =>
+        _page == "Home" && _detail is null && _panel is null && Keyboard.FocusedElement is FrameworkElement { DataContext: GameCard card }
+        && _runs.TryGetValue(card.Key, out var run) && !run.Stopping && (run.Running || run.Suspended) ? run : null;
+
+    /// <summary>X on an open game: the first press asks, the second (within 4 s) closes it.</summary>
+    private void CloseLiveRun(GameRun run)
+    {
+        var key = run.Card.Key;
+        if (_closeArmedKey != key || DateTime.UtcNow - _closeArmedAt > TimeSpan.FromSeconds(4))
+        {
+            _closeArmedKey = key;
+            _closeArmedAt = DateTime.UtcNow;
+            Say($"Aperte X de novo para fechar {run.Card.Name}.");
+            return;
+        }
+        _closeArmedKey = null;
+        _ = CloseLiveRunAsync(run);
+    }
+
+    private async Task CloseLiveRunAsync(GameRun run)
+    {
+        await StopGameAsync(run);
+        Say($"{run.Card.Name} foi fechado.");
+        RefreshOpenShelf();
+        RefocusSoon();
+    }
+
+    private void OnOpenClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: GameCard card } || !_runs.TryGetValue(card.Key, out var run)) return;
+        ActivateRun(run);
+    }
+
     private void OnGameUpdatesRefreshTiles()
     {
         foreach (var card in _all) card.RefreshUpdate();
     }
 
-    /// <summary>A new game was started: when the system is short on memory, the oldest paused game is closed (like Scarlett's MakeRoom).</summary>
+    /// <summary>
+    /// A new game was started: keep enough memory free for it. Paused games keep what they hold, so only when the memory the system can
+    /// still promise (RAM + the page file as far as it may grow) falls under the reserve are the oldest paused games closed, one by one,
+    /// counting what each gives back (like Scarlett's MakeRoom). Otherwise any number of games stay paused.
+    /// </summary>
     private async Task MakeRoomAsync(string startedKey)
     {
         try
         {
-            await Task.Delay(4000);
-            for (var i = 0; i < 4; i++)
+            await Task.Delay(600);
+            var free = await Task.Run(GameFreeze.FreeCommitBytes);
+            var paused = _runs.Values.Where(r => r.Suspended && !r.NoFreeze && r.Card.Key != startedKey).OrderBy(r => r.Started).ToList();
+            XboxMode.Note($"Antes de abrir: {free / 1048576} MB livres para prometer, {paused.Count} jogo(s) pausado(s)");
+            foreach (var oldest in paused)
             {
-                if (await Task.Run(GameFreeze.FreeCommitBytes) >= ReserveBytes) return;
-                var oldest = _runs.Values.Where(r => r.Suspended && !r.NoFreeze && r.Card.Key != startedKey).OrderBy(r => r.Started).FirstOrDefault();
-                if (oldest is null) return;
-                XboxMode.Note($"Pouca memória: fechando {oldest.Card.Name}");
+                if (free >= ReserveBytes) break;
+                XboxMode.Note($"Pouca memória: fechando {oldest.Card.Name} ({oldest.CommitBytes / 1048576} MB)");
                 Say($"Pouca memória: fechei {oldest.Card.Name}, que estava pausado.");
                 await StopGameAsync(oldest);
-                await Task.Delay(2500);
+                free += oldest.CommitBytes;
             }
         }
         catch (Exception) { }

@@ -94,6 +94,31 @@ public sealed class AppSettings
     /// <summary>Select + Start held while a game is open shows the launcher's menu over it.</summary>
     public bool InGameMenu { get; set; } = true;
 
+    /// <summary>Quick Resume: a game left in the background is paused (frozen, muted) when the launcher comes to the front.</summary>
+    public bool QuickResume { get; set; } = true;
+
+    /// <summary>Memory (GB) kept free for the next game: below it the oldest paused game is closed.</summary>
+    public int QuickResumeReserveGb { get; set; } = 10;
+
+    /// <summary>Where open and paused games show on Home: "Strip" (own strip above Recentes) or "Row" (at the start of Recentes).</summary>
+    public string QuickResumePlace { get; set; } = "Strip";
+
+    /// <summary>Games ("Source:Id") that are never frozen: they are only muted while the launcher is in front.</summary>
+    public List<string> NoSuspend { get; set; } = new();
+
+    /// <summary>Open games are paused right before the PC goes to sleep, so they hold nothing while it sleeps.</summary>
+    public bool SleepFreeze { get; set; } = true;
+
+    /// <summary>Performance overlay over the game: off, minimal, row, compact or full.</summary>
+    public string OverlayStyle { get; set; } = "off";
+    /// <summary>The style to come back to when the counter is turned on from the in-game menu.</summary>
+    public string OverlayLastStyle { get; set; } = "full";
+    public string OverlayPos { get; set; } = "top-left";
+    public string OverlaySize { get; set; } = "M";
+
+    /// <summary>The one-time step that lets this account read frame times (Performance Log Users) was done.</summary>
+    public bool FpsSetupDone { get; set; }
+
     // General
     public bool StartFullscreen { get; set; }
 
@@ -236,6 +261,13 @@ public sealed class AppSettings
         if (LibrarySort is not ("Recent" or "Name" or "Size")) LibrarySort = "Recent";
         UiScale = Math.Clamp((int)Math.Round(UiScale / 10.0) * 10, 100, 200);
         GameOverrides ??= new();
+        if (OverlayStyle is not ("off" or "minimal" or "row" or "compact" or "full")) OverlayStyle = "off";
+        if (OverlayLastStyle is not ("minimal" or "row" or "compact" or "full")) OverlayLastStyle = "full";
+        if (OverlayPos is not ("top-left" or "top" or "top-right" or "bottom-left" or "bottom-right")) OverlayPos = "top-left";
+        if (OverlaySize is not ("S" or "M" or "L")) OverlaySize = "M";
+        QuickResumeReserveGb = Math.Clamp(QuickResumeReserveGb, 2, 32);
+        if (QuickResumePlace is not ("Strip" or "Row")) QuickResumePlace = "Strip";
+        NoSuspend = (NoSuspend ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct(StringComparer.Ordinal).ToList();
         LaunchOptions = (LaunchOptions ?? new()).Where(p => !string.IsNullOrWhiteSpace(p.Key) && !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => new string(p.Value.Where(c => !char.IsControl(c)).ToArray()).Trim(), StringComparer.Ordinal);
         PlayRecords ??= new();
         HiddenGames = (HiddenGames ?? new()).Where(p => !string.IsNullOrWhiteSpace(p.Key)).ToDictionary(p => p.Key, p => p.Value ?? p.Key, StringComparer.Ordinal);

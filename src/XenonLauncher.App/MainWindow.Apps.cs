@@ -242,6 +242,7 @@ public partial class MainWindow
                 if (Path.GetDirectoryName(entry.Path) is { Length: > 0 } dir && Directory.Exists(dir)) info.WorkingDirectory = dir;
                 Process.Start(info)?.Dispose();
             }
+            TrackApp(entry);
             Say($"Abrindo {entry.Name}…");
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)

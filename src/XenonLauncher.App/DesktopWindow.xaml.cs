@@ -56,6 +56,7 @@ public partial class DesktopWindow : Window
         InitializeComponent();
         DesktopTheme.Apply(Resources, _light, false);
         _runTimer.Tick += async (_, _) => await PollRunsAsync();
+        Loaded += (_, _) => { if (App.Settings.TrayOnClose) EnsureTray(); }; // the icon (and its list of recent games) is there while the window is open too
         StartDownloadWatch();
         GameUpdates.Changed += UpdateButtons;
         Closed += (_, _) => GameUpdates.Changed -= UpdateButtons;
@@ -350,8 +351,29 @@ public partial class DesktopWindow : Window
         if (_tray is not null) return;
         _tray = new TrayIcon("XenonLauncher");
         _tray.OpenRequested += ShowFromTray;
+        _tray.MenuRequested += ShowTrayMenu;
         _tray.FullscreenRequested += () => ModeSwitch.To("Fullscreen", this);
         _tray.ExitRequested += () => { App.Exiting = true; Application.Current.Shutdown(); };
+    }
+
+    private TrayMenuWindow? _trayMenu;
+
+    private void ShowTrayMenu(int x, int y)
+    {
+        try { _trayMenu?.Close(); } catch (InvalidOperationException) { }
+        var entries = new List<TrayEntry>();
+        foreach (var c in _installed.Values.Where(c => c.LastPlayed is { } p && p.Year > 2000 && !c.Game.NotInstalled).OrderByDescending(c => c.LastPlayed).Take(8))
+        {
+            var card = c;
+            entries.Add(new TrayEntry(card.Name, card.Thumb ?? card.Cover, () => { if (!_runs.ContainsKey(card.Key)) PlayOrStop(card); }));
+        }
+        if (entries.Count > 0) entries.Add(new TrayEntry("", null, null, true));
+        entries.Add(new TrayEntry(AppTexts.T("Abrir o XenonLauncher"), null, ShowFromTray));
+        if (ModeSwitch.Available) entries.Add(new TrayEntry(AppTexts.T("Modo tela cheia"), null, () => ModeSwitch.To("Fullscreen", this)));
+        entries.Add(new TrayEntry("", null, null, true));
+        entries.Add(new TrayEntry(AppTexts.T("Sair do XenonLauncher"), null, () => { App.Exiting = true; Application.Current.Shutdown(); }));
+        _trayMenu = new TrayMenuWindow(entries, _light);
+        _trayMenu.ShowAt(x, y);
     }
 
     /// <summary>Started by Windows: the launcher waits in the tray; the window opens when the icon is clicked.</summary>

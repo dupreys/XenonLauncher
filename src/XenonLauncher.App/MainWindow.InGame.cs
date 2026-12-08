@@ -1,10 +1,13 @@
 using System.Diagnostics;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using XenonLauncher.Core;
+using XenonLauncher.Core.Epic;
+using XenonLauncher.Core.GameAchievements;
 
 namespace XenonLauncher.App;
 
@@ -24,26 +27,36 @@ public partial class MainWindow
         XboxMode.Note($"Select + Start segurados: jogos abertos={_runs.Count}, rodando={running.Count}, jogo na frente={_gameInFront}, launcher ativo={IsActive}, menu={Cfg.InGameMenu}");
         if (!Cfg.InGameMenu || InGameOpen || _igOverlay is not null || SplashActive || running.Count == 0) return;
         if (IsActive && !_gameInFront) return; // the launcher itself is in front: nothing to pause
-        var run = running.OrderByDescending(r => r.Started).First();
+        var run = (_frontRun is { } fr && running.Contains(fr)) ? fr : running.OrderBy(r => r.IsApp).ThenByDescending(r => r.Started).First();
         _igRun = run;
         _igArmed = null;
         Sfx.Play("open");
         _gameInFront = false; // the menu now owns the controller, the game stays in front but is frozen a moment later
 
-        var screen = Math.Min(SystemParameters.PrimaryScreenWidth / 1920.0, SystemParameters.PrimaryScreenHeight / 1080.0);
-        var scale = Math.Clamp(screen * Cfg.UiScale / 200.0, 0.5, 2.5);
-        var overlay = new InGameMenu(run.Card.Name, new List<InGameMenu.Item>
+        var items = new List<InGameMenu.Item>
         {
-            new("resume", "Continuar o jogo", ""),
-            new("library", "Voltar à biblioteca", ""),
-            new("close", "Fechar o jogo", ""),
-            new("kill", "Forçar fechamento", "", Confirm: true),
-            new("sleep", "Suspender", ""),
-            new("restart", "Reiniciar", "", Confirm: true),
-            new("shutdown", "Desligar", "", Confirm: true),
-        }, scale, action => OnInGameChoice(action));
+            new("resume", run.IsApp ? "Continuar o aplicativo" : "Continuar o jogo", "\uE768"),
+            new("suspend", "Suspender jogo", "\uE769"),
+            new("library", "Voltar à biblioteca", "\uE8F1"),
+            new("close", run.IsApp ? "Fechar o aplicativo" : "Fechar o jogo", "\uE711"),
+            new("kill", "Forçar fechamento", "\uE7BA", Confirm: true),
+            new("fpsmenu", "Contador de FPS", "\uE9D9", Children: new List<InGameMenu.Item>
+            {
+                new("fps", FpsToggleText(), "\uE9D9", Keep: true),
+                new("fpsformat", FpsFormatText(), "\uE8A1", Keep: true),
+            }),
+            new("power", "Energia", "\uE7E8", Children: new List<InGameMenu.Item>
+            {
+                new("sleep", "Dormir o PC", "\uE708"),
+                new("restart", "Reiniciar", "\uE777", Confirm: true),
+                new("shutdown", "Desligar", "\uE7E8", Confirm: true),
+            }),
+        }.Where(i => !(run.IsApp && i.Id is "suspend" or "fpsmenu")).ToList();
+        var overlay = new InGameMenu(run.Card, run.IsApp, run.Started, items, 1.0, action => OnInGameChoice(action));
+        if (!run.IsApp) _ = FillMenuAchievementsAsync(overlay, run.Card);
         overlay.Closed += (_, _) => { if (ReferenceEquals(_igOverlay, overlay)) _igOverlay = null; };
         _igOverlay = overlay;
+        UpdatePerfOverlay(); // the menu is on: the counters step aside
         try { overlay.Show(); }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -68,8 +81,43 @@ public partial class MainWindow
             OpenInGamePanel(run);
             return;
         }
-        await SuspendRunAsync(run, announce: false);
+        if (!run.IsApp) await SuspendRunAsync(run, announce: false); // apps only get the menu: nothing is frozen
     }
+
+    /// <summary>The achievements shown beside the menu: from the cache of the game page when fresh, otherwise read now (the game is paused meanwhile).</summary>
+    private async Task FillMenuAchievementsAsync(InGameMenu menu, GameCard card)
+    {
+        AchievementSet? set = null;
+        string? problem = null;
+        try
+        {
+            if (_achCache.TryGetValue(card.Key, out var cached) && DateTime.UtcNow - cached.At < TimeSpan.FromMinutes(30)) set = cached.Set;
+            else
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+                var game = card.Game;
+                if (game.Source == "Steam") set = await SteamAchievements.FetchAsync(LibraryService.Web, game, _profile.SteamId, Cfg.SteamWebApiKey, cts.Token);
+                else if (game.Source == "Epic")
+                {
+                    var tokens = await _library.FreshEpicTokensAsync();
+                    set = await new EpicAchievementsClient(LibraryService.Web).FetchAsync(tokens, game.CatalogNamespace, "pt-BR", cts.Token);
+                }
+                else set = AchievementSet.Failed("source");
+                if (set.Problem is null or "noprogress" or "none") _achCache[card.Key] = (DateTime.UtcNow, set);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or EpicSignInException or OperationCanceledException)
+        {
+            set = AchievementSet.Failed("fetch");
+        }
+        if (set.Items.Count == 0) problem = AchievementProblemText(set.Problem);
+        if (!ReferenceEquals(_igOverlay, menu)) return; // the menu was closed meanwhile
+        menu.SetAchievements(set, problem, (image, url) => _ = SetThumbAsync(image, url, 112));
+    }
+
+    private string FpsToggleText() => AppTexts.T("Contador de FPS") + ": " + AppTexts.T(Cfg.OverlayStyle == "off" ? "Desligado" : "Ligado");
+
+    private string FpsFormatText() => AppTexts.T("Formato do contador") + ": " + AppTexts.T(NameOf(OverlayStyles, Cfg.OverlayStyle == "off" ? Cfg.OverlayLastStyle : Cfg.OverlayStyle));
 
     private void OpenInGamePanel(GameRun run)
     {
@@ -116,7 +164,7 @@ public partial class MainWindow
         try
         {
             // the menu closes first (overlay or panel), then the action runs
-            if (action is not ("sleep" or "restart" or "shutdown"))
+            if (action is not ("sleep" or "restart" or "shutdown" or "fps" or "fpsformat"))
             {
                 var overlay = _igOverlay;
                 _igOverlay = null;
@@ -125,10 +173,26 @@ public partial class MainWindow
             }
             switch (action)
             {
-                case "resume": await ResumeRunAsync(run, toFront: true); break;
-                case "library":
-                    BringLauncherToFront(attachInput: false); // the game is frozen: its input queue must not be joined
-                    Say($"{run.Card.Name} está pausado. Aperte Continuar para voltar.");
+                case "resume": if (run.IsApp) await Task.Run(() => BringRunToFront(run)); else await ResumeRunAsync(run, toFront: true); break;
+                case "library": case "suspend":
+                    BringLauncherToFront(attachInput: run.IsApp); // a game is frozen: its input queue must not be joined
+                    ShowPage(action == "suspend" ? "Home" : "Library");
+                    if (!run.IsApp) Say($"{run.Card.Name} está pausado. Ele fica em Jogos abertos.");
+                    break;
+                case "fps":
+                    if (Cfg.OverlayStyle == "off") Cfg.OverlayStyle = Cfg.OverlayLastStyle;
+                    else { Cfg.OverlayLastStyle = Cfg.OverlayStyle; Cfg.OverlayStyle = "off"; }
+                    App.Store.Save(Cfg);
+                    _igOverlay?.SetText("fps", FpsToggleText());
+                    _igOverlay?.SetText("fpsformat", FpsFormatText());
+                    break;
+                case "fpsformat":
+                    var formats = new[] { "minimal", "row", "compact", "full" };
+                    var at = Array.IndexOf(formats, Cfg.OverlayStyle == "off" ? Cfg.OverlayLastStyle : Cfg.OverlayStyle);
+                    Cfg.OverlayStyle = Cfg.OverlayLastStyle = formats[(at + 1) % formats.Length];
+                    App.Store.Save(Cfg);
+                    _igOverlay?.SetText("fps", FpsToggleText());
+                    _igOverlay?.SetText("fpsformat", FpsFormatText());
                     break;
                 case "close": await StopGameAsync(run); break;
                 case "kill": await ForceStopAsync(run); BringLauncherToFront(); break;

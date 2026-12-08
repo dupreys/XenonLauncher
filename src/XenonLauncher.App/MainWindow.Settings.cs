@@ -20,7 +20,7 @@ namespace XenonLauncher.App;
 // Settings screen: System, Interface and Integrations (Steam, Epic, GOG, SteamGridDB).
 public partial class MainWindow
 {
-    private string _section = "System";
+    private string _section = "General";
     private int _rowIndex;
     private bool _modesOpen; // the list of screen modes is open in place of the System rows
     private bool _langOpen; // the language list is open in place of the Interface rows
@@ -111,9 +111,9 @@ public partial class MainWindow
         SetAvatar.Source = AvatarImage.Source;
         SettingsPage.Visibility = Visibility.Visible;
         UpdatePageEnabled();
-        SelectSection("System");
+        SelectSection("General");
         Translator.Refresh(SettingsPage);
-        Dispatcher.BeginInvoke(new Action(() => SecSystem.Focus()), DispatcherPriority.Loaded);
+        Dispatcher.BeginInvoke(new Action(() => SecGeneral.Focus()), DispatcherPriority.Loaded);
     }
 
     private void CloseSettings(bool restoreFocus = true)
@@ -143,10 +143,12 @@ public partial class MainWindow
         _section = tag;
         _langOpen = false;
         _modesOpen = false;
-        SecSystem.IsChecked = tag == "System";
-        SecInterface.IsChecked = tag == "Interface";
+        SecGeneral.IsChecked = tag == "General";
+        SecLook.IsChecked = tag == "Look";
+        SecGames.IsChecked = tag == "Games";
         SecIntegrations.IsChecked = tag == "Integrations";
-        SetTitle.Text = tag switch { "Interface" => "Interface", "Integrations" => "Integrações", _ => "Sistema" };
+        SecSystem.IsChecked = tag == "System";
+        SetTitle.Text = tag switch { "General" => "Geral", "Look" => "Aparência", "Games" => "Jogos", "Integrations" => "Contas", _ => "Sistema" };
         SetScroll.ScrollToTop();
         BuildRows();
     }
@@ -171,7 +173,9 @@ public partial class MainWindow
         SetRows.Children.Clear();
         switch (_section)
         {
-            case "Interface": BuildInterface(); break;
+            case "General": BuildGeneral(); break;
+            case "Look": BuildLook(); break;
+            case "Games": BuildGames(); break;
             case "Integrations": BuildIntegrations(); break;
             default: BuildSystem(); break;
         }
@@ -250,7 +254,6 @@ public partial class MainWindow
                 var all = DisplayModes.List();
                 Rebuild(Math.Max(0, all.FindIndex(m => m == DisplayModes.Current())));
             });
-        Toggle("Relógio de 12 horas", "Mostra o horário como 3:20 PM em vez de 15:20.", () => Cfg.Clock12Hour, v => Cfg.Clock12Hour = v, UpdateClock);
         AddRow("Abrir a pasta de dados", "Configurações, notificações e imagens do XenonLauncher.", Glyph(""), () =>
         {
             try
@@ -304,12 +307,15 @@ public partial class MainWindow
                 ModeSwitch.Reload(this);
             });
         }
-        AddRow("Voltar", "Volta para as opções de Interface.", null, () => { _langOpen = false; Rebuild(0); });
+        AddRow("Voltar", "Volta para as opções de Geral.", null, () => { _langOpen = false; Rebuild(0); });
     }
 
     // ---- Interface -------------------------------------------------------------------------------------------------------
 
-    private void BuildInterface()
+    // ---- General / Look / Games -------------------------------------------------------------------------------------------
+
+    /// <summary>Geral: language, how the launcher opens and what the library shows.</summary>
+    private void BuildGeneral()
     {
         if (_langOpen) { BuildLanguageList(); return; }
         AddRow("Idioma", "Idioma do XenonLauncher, nos modos tela cheia e desktop. Troca na hora.", Text(XenonLauncher.Core.Loc.NameOf(XenonLauncher.Core.Loc.Language)), () =>
@@ -324,23 +330,14 @@ public partial class MainWindow
                 App.Store.Save(Cfg);
                 Rebuild(_rowIndex);
             });
-        Toggle("Mostrar o relógio", "Horário no canto superior direito.", () => Cfg.ShowClock, v => Cfg.ShowClock = v, ApplyLook);
         Toggle("Mostrar jogos não instalados", "Nas abas Steam, Epic e GOG da Biblioteca, mostra também os jogos da conta que ainda não estão neste computador.", () => Cfg.ShowNotInstalled, v => Cfg.ShowNotInstalled = v, () => _ = RefreshNotInstalledAsync());
-        Toggle("Mostrar as dicas dos botões", "Os botões do controle no canto inferior direito.", () => Cfg.ShowHints, v => Cfg.ShowHints = v, ShowHints);
         Toggle("Travar o mouse", "Ligado: o cursor some e o launcher responde só ao controle e ao teclado.", () => Cfg.MouseLocked, v => Cfg.MouseLocked = v, ApplyMouseMode);
-        AddRow("Escala da interface", "Tamanho de textos, menus e cards: 100% para monitores pequenos, 200% para TV. ◀ ▶ ajusta.", Text(Cfg.UiScale + "%"), () => StepUiScale(Cfg.UiScale >= 200 ? -100 : 10));
-        ((Button)SetRows.Children[^1]).Tag = "uiscale";
-        Toggle("Menu dentro do jogo", "Segure Select + Start por 1 segundo com um jogo aberto: o jogo é pausado, sem som, e o menu do XenonLauncher abre. Funciona também no Modo Xbox.", () => Cfg.InGameMenu, v => Cfg.InGameMenu = v);
-        Toggle("Sons de navegação", "Um clique leve ao mover o foco e outro ao confirmar.", () => Cfg.UiSounds, v => Cfg.UiSounds = v, ApplyLook);
-        if (Cfg.UiSounds)
-            AddRow("Volume dos sons", "Altura dos cliques da interface.", Text($"{(int)Math.Round(Cfg.UiVolume * 100)}%"), () =>
-            {
-                Cfg.UiVolume = Cfg.UiVolume >= 0.99 ? 0.25 : Math.Round(Cfg.UiVolume + 0.25, 2);
-                App.Store.Save(Cfg);
-                ApplyLook();
-                Rebuild(_rowIndex);
-            });
-        Toggle("Preto puro (OLED)", "Troca o fundo esverdeado por preto, que apaga os pixels em telas OLED.", () => Cfg.OledBlack, v => Cfg.OledBlack = v, ApplyLook);
+        AddRow("Ordem da biblioteca", "Como os jogos aparecem ao abrir a Biblioteca.", Text(SortNames[(int)_sort]), () =>
+        {
+            _sort = (SortMode)(((int)_sort + 1) % SortNames.Length);
+            SaveSort();
+            Rebuild(_rowIndex);
+        });
         if (Cfg.HiddenGames.Count > 0)
             AddRow("Mostrar jogos ocultos", "Traz de volta para a biblioteca os jogos que você ocultou nas opções do jogo.", Text($"{Cfg.HiddenGames.Count} oculto(s)"), () =>
             {
@@ -350,12 +347,69 @@ public partial class MainWindow
                 _ = RefreshAsync();
                 Rebuild(_rowIndex);
             });
-        AddRow("Ordem da biblioteca", "Como os jogos aparecem ao abrir a Biblioteca.", Text(SortNames[(int)_sort]), () =>
+    }
+
+    /// <summary>Aparência: size, clock, hints, sounds and colours.</summary>
+    private void BuildLook()
+    {
+        AddRow("Escala da interface", "Tamanho de textos, menus e cards: 100% para monitores pequenos, 200% para TV. ◀ ▶ ajusta.", Text(Cfg.UiScale + "%"), () => StepUiScale(Cfg.UiScale >= 200 ? -100 : 10));
+        ((Button)SetRows.Children[^1]).Tag = "uiscale";
+        Toggle("Preto puro (OLED)", "Troca o fundo esverdeado por preto, que apaga os pixels em telas OLED.", () => Cfg.OledBlack, v => Cfg.OledBlack = v, ApplyLook);
+        Toggle("Mostrar o relógio", "Horário no canto superior direito.", () => Cfg.ShowClock, v => Cfg.ShowClock = v, ApplyLook);
+        if (Cfg.ShowClock)
+            Toggle("Relógio de 12 horas", "Mostra o horário como 3:20 PM em vez de 15:20.", () => Cfg.Clock12Hour, v => Cfg.Clock12Hour = v, UpdateClock);
+        Toggle("Mostrar as dicas dos botões", "Os botões do controle no canto inferior direito.", () => Cfg.ShowHints, v => Cfg.ShowHints = v, ShowHints);
+        Toggle("Sons de navegação", "Um clique leve ao mover o foco e outro ao confirmar.", () => Cfg.UiSounds, v => Cfg.UiSounds = v, ApplyLook);
+        if (Cfg.UiSounds)
+            AddRow("Volume dos sons", "Altura dos cliques da interface.", Text($"{(int)Math.Round(Cfg.UiVolume * 100)}%"), () =>
+            {
+                Cfg.UiVolume = Cfg.UiVolume >= 0.99 ? 0.25 : Math.Round(Cfg.UiVolume + 0.25, 2);
+                App.Store.Save(Cfg);
+                ApplyLook();
+                Rebuild(_rowIndex);
+            });
+    }
+
+    /// <summary>Jogos: the menu over the game, Quick Resume and the performance overlay.</summary>
+    private void BuildGames()
+    {
+        Toggle("Menu dentro do jogo", "Segure Select + Start por 1 segundo com um jogo aberto: o jogo é pausado, sem som, e o menu do XenonLauncher abre. Funciona também no Modo Xbox.", () => Cfg.InGameMenu, v => Cfg.InGameMenu = v);
+        Toggle("Quick Resume", "Ao voltar ao launcher, o jogo aberto é pausado (congelado e sem som) e fica em Jogos abertos até você continuar.", () => Cfg.QuickResume, v => Cfg.QuickResume = v);
+        if (Cfg.QuickResume)
         {
-            _sort = (SortMode)(((int)_sort + 1) % SortNames.Length);
-            SaveSort();
-            Rebuild(_rowIndex);
+            AddRow("Onde ficam os jogos abertos", "Faixa própria acima de Recentes, ou no começo da linha de Recentes.", Text(Cfg.QuickResumePlace == "Row" ? "Em Recentes" : "Faixa própria"), () =>
+            {
+                Cfg.QuickResumePlace = Cfg.QuickResumePlace == "Row" ? "Strip" : "Row";
+                App.Store.Save(Cfg);
+                _shelfSig = "\u0000"; RefreshOpenShelf();
+                Rebuild(_rowIndex);
+            });
+            AddRow("Memória reservada", "Memória livre mantida para o próximo jogo. Abaixo disso, o jogo pausado mais antigo é fechado. Mais reserva = menos jogos pausados.", Text(Cfg.QuickResumeReserveGb + " GB"), () =>
+            {
+                var steps = new[] { 4, 6, 8, 10, 12, 16, 24 };
+                Cfg.QuickResumeReserveGb = steps.FirstOrDefault(v => v > Cfg.QuickResumeReserveGb, steps[0]);
+                App.Store.Save(Cfg);
+                Rebuild(_rowIndex);
+            });
+        }
+        Toggle("Pausar jogos ao dormir", "Antes do PC dormir, os jogos abertos são pausados e liberam a memória; eles continuam em Jogos abertos ao acordar.", () => Cfg.SleepFreeze, v => Cfg.SleepFreeze = v);
+        AddRow("Overlay de desempenho", "Mostra FPS, CPU, GPU e memória por cima do jogo: Mínimo (só FPS), Em linha, Compacto e Completo.", Text(NameOf(OverlayStyles, Cfg.OverlayStyle)), () =>
+        {
+            Cfg.OverlayStyle = Next(OverlayStyles, Cfg.OverlayStyle);
+            App.Store.Save(Cfg); UpdatePerfOverlay(); Rebuild(_rowIndex);
         });
+        if (Cfg.OverlayStyle != "off")
+        {
+            AddRow("Posição do overlay", null, Text(NameOf(OverlayPositions, Cfg.OverlayPos)), () => { Cfg.OverlayPos = Next(OverlayPositions, Cfg.OverlayPos); App.Store.Save(Cfg); UpdatePerfOverlay(); Rebuild(_rowIndex); });
+            AddRow("Tamanho do overlay", null, Text(NameOf(OverlaySizes, Cfg.OverlaySize)), () => { Cfg.OverlaySize = Next(OverlaySizes, Cfg.OverlaySize); App.Store.Save(Cfg); UpdatePerfOverlay(); Rebuild(_rowIndex); });
+            AddRow("Contador de FPS", "Ler o FPS do jogo precisa de uma permissão do Windows, dada uma vez (pede administrador). Depois, entre no Windows de novo.",
+                Text(PerfSampler.FpsStatus switch { "ok" => "Pronto", "signin" => "Entre no Windows de novo", _ => "Configurar" }), async () =>
+                {
+                    if (PerfSampler.FpsStatus != "setup") return;
+                    Say(await PerfSampler.SetupAsync() ? "Pronto. Saia da sua conta do Windows e entre de novo para o FPS aparecer." : "A permissão não foi dada.");
+                    Rebuild(_rowIndex);
+                });
+        }
     }
 
     // ---- Integrations ----------------------------------------------------------------------------------------------------

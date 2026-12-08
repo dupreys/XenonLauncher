@@ -31,6 +31,7 @@ public partial class MainWindow
         GpTitle.Text = "Opções · " + card.Name;
         ShowGpMode("hint");
         GpMenuHideText.Text = "Ocultar jogo";
+        UpdateQrText();
         _gpHideArmed = false;
         GpMenuReset.Visibility = App.Settings.GameOverrides.TryGetValue(card.Key, out var o) && (o.CoverPath is not null || o.BackdropPath is not null || o.LogoPath is not null)
             ? Visibility.Visible : Visibility.Collapsed;
@@ -59,6 +60,24 @@ public partial class MainWindow
         GpArtPanel.Visibility = mode == "art" ? Visibility.Visible : Visibility.Collapsed;
         GpAchPanel.Visibility = mode == "ach" ? Visibility.Visible : Visibility.Collapsed;
         if (mode != "art") GpArtResults.Children.Clear();
+    }
+
+    // ---- Quick Resume per game ---------------------------------------------------------------------------------------
+
+    private void UpdateQrText()
+    {
+        if (_detail is not { } card) return;
+        GpMenuQrText.Text = App.Settings.NoSuspend.Contains(card.Key) ? "Quick Resume: desligado" : "Quick Resume: ligado";
+    }
+
+    private void OnGpQuickResume(object sender, RoutedEventArgs e)
+    {
+        if (_detail is not { } card) return;
+        var list = App.Settings.NoSuspend;
+        if (!list.Remove(card.Key)) list.Add(card.Key);
+        App.Store.Save(App.Settings);
+        UpdateQrText();
+        Say(list.Contains(card.Key) ? "Este jogo não será mais pausado: só fica sem som quando o launcher está na frente." : "Este jogo volta a ser pausado pelo Quick Resume.");
     }
 
     // ---- Launch options ---------------------------------------------------------------------------------------------

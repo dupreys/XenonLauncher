@@ -41,7 +41,7 @@ internal static class SteamStore
 
     public sealed record FriendData(string SteamId, string Name, string? Avatar, string? GameId, string? GameName, long LastLogoff, int PersonaState = 0);
 
-    public sealed record ActivityData(string FriendName, string? Avatar, string AppId, string GameName, int Minutes);
+    public sealed record ActivityData(string FriendName, string? Avatar, string AppId, string GameName, int Minutes, string? SteamId = null);
 
     // ---- The store page picture (header) of each game -----------------------------------------------------------------------
     // The Steam store page shows the game's "header" picture at the top right. Its exact address (it can sit under a hashed folder)
@@ -540,7 +540,7 @@ internal static class SteamStore
                     if (!g.TryGetProperty("appid", out var id) || !id.TryGetInt64(out var appId)) continue;
                     var name = g.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
                     var minutes = g.TryGetProperty("playtime_2weeks", out var m) && m.TryGetInt32(out var mins) ? mins : 0;
-                    if (!string.IsNullOrWhiteSpace(name) && minutes > 0) list.Add(new ActivityData(friend.Name, friend.Avatar, appId.ToString(), name, minutes));
+                    if (!string.IsNullOrWhiteSpace(name) && minutes > 0) list.Add(new ActivityData(friend.Name, friend.Avatar, appId.ToString(), name, minutes, friend.SteamId));
                 }
                 return list;
             }
@@ -553,6 +553,6 @@ internal static class SteamStore
 
         var all = new List<ActivityData>();
         foreach (var list in await Task.WhenAll(tasks)) all.AddRange(list);
-        return all.Take(20).ToList();
+        return all.Take(100).ToList();
     }
 }

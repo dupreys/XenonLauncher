@@ -50,6 +50,11 @@ public partial class MainWindow : Window
         LibraryGrid.RequestBringIntoView += (_, e) => e.Handled = true;
         PadBringIntoView(StoreContent);
         PadBringIntoView(FriendsContent);
+        // on the Home the X hint depends on the tile under the focus (Fechar jogo / Favoritar)
+        AddHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, _) =>
+        {
+            if (_page == "Home") Dispatcher.BeginInvoke(new Action(ShowHints), DispatcherPriority.Background);
+        }), true);
         AppsPanel.RequestBringIntoView += (_, e) => e.Handled = true;
         _clock.Tick += (_, _) => UpdateClock();
         _hintTimer.Tick += (_, _) => { _hintTimer.Stop(); ShowHints(); };
@@ -103,6 +108,7 @@ public partial class MainWindow : Window
         StartDownloadWatch();
         _ = StartUpdateWatchAsync();
         GameUpdates.Changed += OnGameUpdatesChanged;
+        Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerMode;
         InitRunWatch();
         _ = PrefetchStoreAsync();
         StartCacheCleanup();
@@ -119,10 +125,12 @@ public partial class MainWindow : Window
     {
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         GameUpdates.Changed -= OnGameUpdatesChanged;
+        Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerMode;
         _clock.Stop();
         RestoreTaskbar();
         _pad.Dispose();
-        ReleasePausedGames();
+        CloseOverlay();
+        SaveRuns(); // paused games stay paused for the next window
     }
 
     // ---- Pages ---------------------------------------------------------------------------------
@@ -177,7 +185,7 @@ public partial class MainWindow : Window
             _ => TabFavorites,
         });
         if (_page == "Store") target = _storeTab switch { "Deals" => StoreTabDeals, "Wish" => StoreTabWish, _ => StoreTabBrowse };
-        else if (_page == "Friends") target = NavFriends;
+        else if (_page == "Friends") target = FirstButton(FriendsContent) ?? (UIElement)NavFriends;
         (target ?? (_page == "Home" ? NavHome : NavLibrary)).Focus();
     }
 
@@ -221,6 +229,7 @@ public partial class MainWindow : Window
         }
         foreach (var gone in _cards.Keys.Where(k => !seen.Contains(k)).ToList()) _cards.Remove(gone);
         _all = list;
+        AdoptSaved();
         SyncDetail();
     }
 
@@ -239,6 +248,11 @@ public partial class MainWindow : Window
         var next = recent.Skip(1).Take(3).ToList();
         foreach (var c in next) c.EnsureCoverLoaded();
         var row = recent.Take(14).ToList();
+        if (Cfg.QuickResumePlace == "Row")
+        {
+            var live = LiveCards();
+            if (live.Count > 0) row = live.Concat(row.Where(c => !live.Contains(c))).Take(Math.Max(14, live.Count)).ToList();
+        }
         // Same games as before: keep the tiles (and the controller focus) instead of building them again.
         var sig = string.Join(",", next.Select(c => c.Key)) + "|" + string.Join(",", row.Select(c => c.Key));
         if (sig != _homeSig || NextList.ItemsSource is null)
@@ -541,7 +555,7 @@ public partial class MainWindow : Window
 
     private void OnItemFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: GameCard card } item) { _focused = card; GrowGrid(card); if (_page == "Home" && item.IsDescendantOf(RecentRow)) FollowHeroFocus(card); }
+        if (sender is FrameworkElement { DataContext: GameCard card } item) { _focused = card; GrowGrid(card); if (_page == "Home" && item.IsDescendantOf(RecentRow) && !(_runs.TryGetValue(card.Key, out var fr) && fr.IsApp)) FollowHeroFocus(card); }
         if (sender is FrameworkElement fe) KeepInView(fe);
     }
 
@@ -575,7 +589,9 @@ public partial class MainWindow : Window
 
     private void OnRowClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: GameCard card }) OpenDetails(card);
+        if (sender is not FrameworkElement { DataContext: GameCard card }) return;
+        if (_runs.TryGetValue(card.Key, out var run) && (run.IsApp || run.Suspended)) { ActivateRun(run); return; }
+        OpenDetails(card);
     }
 
     private void Play(GameCard card)
@@ -609,6 +625,7 @@ public partial class MainWindow : Window
 
     private void ToggleFavorite()
     {
+        if (FocusedLiveRun() is { } live) { CloseLiveRun(live); return; } // on an open game X closes it (the favorite stays in the Library)
         if (_page == "Library" && _tab == "Apps" && _detail is null) return;
         if ((_detail ?? _focused) is not { } card) return;
         var favorites = App.Settings.Favorites;

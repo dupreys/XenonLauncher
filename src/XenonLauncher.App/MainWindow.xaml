@@ -419,6 +419,9 @@
                             <Button x:Name="GpMenuReset" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpReset">
                                 <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoUndo}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuResetText" Text="Restaurar arte original" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
                             </Button>
+                            <Button x:Name="GpMenuQr" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpQuickResume">
+                                <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoUndo}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuQrText" Text="Quick Resume: ligado" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
+                            </Button>
                             <Button x:Name="GpMenuHide" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpHide">
                                 <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoEyeOff}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuHideText" Text="Ocultar jogo" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
                             </Button>
@@ -500,9 +503,11 @@
                     </Border>
                     <TextBlock x:Name="SetName" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" Margin="16,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
                 </StackPanel>
+                <ToggleButton x:Name="SecGeneral" Style="{StaticResource SideItem}" Content="Geral" Tag="General" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
+                <ToggleButton x:Name="SecLook" Style="{StaticResource SideItem}" Content="Aparência" Tag="Look" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
+                <ToggleButton x:Name="SecGames" Style="{StaticResource SideItem}" Content="Jogos" Tag="Games" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
+                <ToggleButton x:Name="SecIntegrations" Style="{StaticResource SideItem}" Content="Contas" Tag="Integrations" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
                 <ToggleButton x:Name="SecSystem" Style="{StaticResource SideItem}" Content="Sistema" Tag="System" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
-                <ToggleButton x:Name="SecInterface" Style="{StaticResource SideItem}" Content="Interface" Tag="Interface" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
-                <ToggleButton x:Name="SecIntegrations" Style="{StaticResource SideItem}" Content="Integrações" Tag="Integrations" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
             </StackPanel>
             <Grid Grid.Column="1" Margin="40,100,80,0">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -735,10 +740,11 @@
                 <TextBlock x:Name="IgTitle" FontSize="40" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,4"/>
                 <TextBlock Text="Jogo pausado" FontSize="20" Foreground="{StaticResource TextMuted}" Margin="0,0,0,26"/>
                 <Button x:Name="IgResume" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="resume" Click="OnInGameAction" Content="Continuar o jogo"/>
+                <Button x:Name="IgSuspend" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="suspend" Click="OnInGameAction" Content="Suspender jogo"/>
                 <Button x:Name="IgLibrary" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="library" Click="OnInGameAction" Content="Voltar à biblioteca"/>
                 <Button x:Name="IgClose" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="close" Click="OnInGameAction" Content="Fechar o jogo"/>
                 <Button x:Name="IgKill" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="kill" Click="OnInGameAction" Content="Forçar fechamento"/>
-                <Button x:Name="IgSleep" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="sleep" Click="OnInGameAction" Content="Suspender"/>
+                <Button x:Name="IgSleep" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="sleep" Click="OnInGameAction" Content="Dormir o PC"/>
                 <Button x:Name="IgRestart" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="restart" Click="OnInGameAction" Content="Reiniciar"/>
                 <Button x:Name="IgShutdown" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Tag="shutdown" Click="OnInGameAction" Content="Desligar"/>
                 <TextBlock Text="A seleciona  ·  B continua o jogo" FontSize="18" Foreground="{StaticResource TextMuted}" Margin="4,10,0,0"/>
@@ -773,9 +779,11 @@
                 <TextBlock Text="XENON" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" Foreground="{StaticResource Text}"/>
             </StackPanel>
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Border Width="168" Height="236" CornerRadius="22" HorizontalAlignment="Center" Background="{StaticResource Surface}" Effect="{StaticResource Glow}">
-                    <Border.Clip><RectangleGeometry Rect="0,0,168,236" RadiusX="22" RadiusY="22"/></Border.Clip>
-                    <Image x:Name="LaunchCover" Stretch="UniformToFill"/>
+                <!-- the cover is shown whole (any proportion), never cropped -->
+                <Border CornerRadius="22" HorizontalAlignment="Center" Background="{StaticResource Surface}" Effect="{StaticResource Glow}">
+                    <Grid local:Round.Radius="22">
+                        <Image x:Name="LaunchCover" Stretch="Uniform" MaxWidth="440" MaxHeight="300" MinHeight="180"/>
+                    </Grid>
                 </Border>
                 <TextBlock x:Name="LaunchName" FontSize="34" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="900" Margin="0,34,0,0"/>
                 <TextBlock x:Name="LaunchCount" Text="Abrindo em 5 segundos" FontSize="20" Foreground="#C8FFFFFF" HorizontalAlignment="Center" Margin="0,8,0,0"/>

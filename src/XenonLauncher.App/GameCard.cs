@@ -109,6 +109,9 @@ public sealed class GameCard : INotifyPropertyChanged
 
     public bool IsOpen => _open;
 
+    /// <summary>An app's own icon as the cover (apps have no cover art).</summary>
+    public void SetCover(ImageSource image) { _cover = image; _coverRequested = true; Raise(nameof(Cover)); Raise(nameof(SkeletonVisibility)); }
+
     public void RefreshUpdate() => Raise(nameof(UpdateVisibility));
 
     public void SetRunState(bool open, bool paused)

@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>XenonLauncher.App</RootNamespace>
     <AssemblyName>XenonLauncher</AssemblyName>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\xenon.ico</ApplicationIcon>
   </PropertyGroup>
@@ -27,6 +27,9 @@
   <ItemGroup>
     <!-- Epic and GOG sign-in pages inside the launcher (the Edge WebView2 runtime ships with Windows 10/11). -->
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <!-- Performance overlay: frame rate from the Windows graphics event trace (DXGI Present) and the GPU load from the "GPU Engine" counters. -->
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.16" />
+    <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="8.0.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2592.51" />
   </ItemGroup>
 

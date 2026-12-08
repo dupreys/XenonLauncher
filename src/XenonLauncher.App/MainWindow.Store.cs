@@ -53,16 +53,13 @@ public partial class MainWindow
     }
 
     /// <summary>Width the page content can use (the cards are sized from it so the rows fill the screen).</summary>
-    private double StoreWidth(FrameworkElement page) => page.ActualWidth > 600 ? page.ActualWidth : 1760;
-
     /// <summary>Cards in a grid of <paramref name="cols"/> columns that fills the page width.</summary>
-    private WrapPanel CardGrid(IEnumerable<SteamStore.StoreItem> items, int cols, bool withHeadline = false)
+    private System.Windows.Controls.Primitives.UniformGrid CardGrid(IEnumerable<SteamStore.StoreItem> items, int cols, bool withHeadline = false)
     {
-        var avail = StoreWidth(StorePage);
-        var width = Math.Floor(avail / cols) - 36; // card + its focus padding (16) + right margin (18) + a little slack
-        var wrap = new WrapPanel { Width = avail, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 18) };
-        foreach (var item in items) wrap.Children.Add(MakeStoreCard(item, width, withHeadline));
-        return wrap;
+        // Equal columns that share whatever width the page really has (any screen): nothing is sized from a measured number.
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = cols, Margin = new Thickness(0, 4, 0, 18) };
+        foreach (var item in items) grid.Children.Add(MakeStoreCard(item, cols == 3 ? 700 : 520, withHeadline));
+        return grid;
     }
 
     private static readonly SemaphoreSlim PictureSlots = new(12);
@@ -197,10 +194,16 @@ public partial class MainWindow
 
     private Button MakeStoreCard(SteamStore.StoreItem item, double width, bool withHeadline = false)
     {
-        var height = Math.Round(width * 0.465);
         var image = new Image { Stretch = Stretch.UniformToFill };
-        var frame = new Grid { Width = width, Height = height, Clip = new RectangleGeometry(new Rect(0, 0, width, height), 18, 18), Background = (Brush)FindResource("Surface") };
+        var frame = new Grid { Background = (Brush)FindResource("Surface") };
         frame.Children.Add(image);
+        // the picture keeps its proportion (460 x 215) whatever the width the grid gives the card
+        frame.SizeChanged += (_, e) =>
+        {
+            var h = Math.Round(e.NewSize.Width * 0.465);
+            if (Math.Abs(frame.Height - h) > 0.5 || double.IsNaN(frame.Height)) frame.Height = h;
+            frame.Clip = new RectangleGeometry(new Rect(0, 0, e.NewSize.Width, h), 18, 18);
+        };
 
         var price = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 12, 0, 0) };
         if (item.Discount > 0)
@@ -217,7 +220,7 @@ public partial class MainWindow
                 Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
             });
 
-        var stack = new StackPanel { Width = width };
+        var stack = new StackPanel();
         stack.Children.Add(frame);
         if (price.Children.Count > 0) stack.Children.Add(price);
         stack.Children.Add(new TextBlock { Text = item.Name, FontSize = 22, FontWeight = FontWeights.SemiBold, Margin = new Thickness(2, price.Children.Count > 0 ? 4 : 12, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
@@ -389,11 +392,10 @@ public partial class MainWindow
     /// <summary>A wide card that opens the Steam sales and events page (in the Steam client when it is installed).</summary>
     private Button MakeEventsCard()
     {
-        var width = StoreWidth(StorePage) - 36;
-        var stack = new StackPanel { Width = width - 10, Background = (Brush)FindResource("Surface") };
+        var stack = new StackPanel { Background = (Brush)FindResource("Surface") };
         stack.Children.Add(new TextBlock { Text = "Eventos e promoções da Steam", FontSize = 28, FontWeight = FontWeights.Bold, Margin = new Thickness(30, 22, 30, 0) });
         stack.Children.Add(new TextBlock { Text = "Festivais, liquidações e eventos do momento. Abre na Steam.", FontSize = 20, Foreground = (Brush)FindResource("TextMuted"), Margin = new Thickness(30, 6, 30, 22) });
-        var button = new Button { Style = (Style)FindResource("StoreCard"), Content = stack, Margin = new Thickness(0, 14, 18, 12), HorizontalAlignment = HorizontalAlignment.Left };
+        var button = new Button { Style = (Style)FindResource("StoreCard"), Content = stack, Margin = new Thickness(0, 14, 18, 12), HorizontalAlignment = HorizontalAlignment.Stretch };
         System.Windows.Automation.AutomationProperties.SetName(button, "Eventos e promoções da Steam");
         button.Click += (_, _) =>
         {
@@ -501,7 +503,8 @@ public partial class MainWindow
     private List<SteamStore.ActivityData>? _activityList;
     private DateTime _activityAt;
     private string _friendsShown = "";
-    private StackPanel? _activityHost;
+    private Action<List<SteamStore.ActivityData>?>? _applyActivity;
+    private bool _friendsFocusPending;
 
     private string? FriendsProblem() =>
         string.IsNullOrWhiteSpace(App.Settings.SteamWebApiKey) ? "nokey" : _profile.SteamId is null ? "noid" : null;
@@ -522,7 +525,7 @@ public partial class MainWindow
     private async Task<List<SteamStore.ActivityData>> GetActivityAsync(List<SteamStore.FriendData> friends, CancellationToken ct)
     {
         if (_activityList is not null && DateTime.UtcNow - _activityAt < TimeSpan.FromMinutes(10)) return _activityList;
-        var recent = friends.OrderByDescending(f => f.GameId is not null ? long.MaxValue : f.LastLogoff).Take(14).ToList();
+        var recent = friends.OrderByDescending(f => f.GameId is not null ? long.MaxValue : f.LastLogoff).Take(40).ToList();
         var activity = await SteamStore.FetchActivityAsync(LibraryService.Web, App.Settings.SteamWebApiKey ?? "", recent, ct);
         _activityList = activity;
         _activityAt = DateTime.UtcNow;
@@ -544,6 +547,7 @@ public partial class MainWindow
         var cts = _friendsCts = new CancellationTokenSource();
         var ct = cts.Token;
         FriendsScroll.ScrollToVerticalOffset(0);
+        _friendsFocusPending = true; // the first friend gets the focus as soon as the list is on screen
 
         if (FriendsProblem() is { } problem) { ShowFriendsItems(FriendsProblemItems(problem)); _friendsShown = ""; return; }
 
@@ -559,7 +563,7 @@ public partial class MainWindow
             // 2) the fresh list of friends (one or two requests), shown as soon as it arrives
             var fresh = await GetFriendListAsync(ct);
             if (ct.IsCancellationRequested) return;
-            if (_friendsShown != FriendsSignature(fresh) || _activityHost is null) RenderFriends(fresh, activity);
+            if (_friendsShown != FriendsSignature(fresh) || _applyActivity is null) RenderFriends(fresh, activity);
 
             // 3) the activity (slow) fills the left column when it is ready
             if (_activityList is null || DateTime.UtcNow - _activityAt >= TimeSpan.FromMinutes(10))
@@ -569,7 +573,7 @@ public partial class MainWindow
                 activity = loaded;
             }
             else activity = _activityList;
-            if (_activityHost is not null) FillActivity(_activityHost, activity);
+            _applyActivity?.Invoke(activity);
         }
         catch (UnauthorizedAccessException) { if (!ct.IsCancellationRequested) { ShowFriendsItems(FriendsProblemItems("private")); _friendsShown = ""; } }
         catch (Exception ex) when (ex is OperationCanceledException or TaskCanceledException or HttpRequestException)
@@ -585,12 +589,25 @@ public partial class MainWindow
         FriendsContent.Children.Clear();
         foreach (var item in items) FriendsContent.Children.Add(item);
         Translator.Refresh(FriendsContent);
-        if (hadFocus) RefocusSoon();
+        if (_friendsFocusPending && _page == "Friends" && _panel is null && !LaunchOpen && !OskOpen)
+        {
+            // coming to the page: start at the top, on the first friend
+            _friendsFocusPending = false;
+            FriendsScroll.ScrollToVerticalOffset(0);
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_page != "Friends") return;
+                FriendsScroll.ScrollToVerticalOffset(0);
+                (FirstButton(FriendsContent) as UIElement ?? NavFriends).Focus();
+                FriendsScroll.ScrollToVerticalOffset(0);
+            }), DispatcherPriority.Loaded);
+        }
+        else if (hadFocus) RefocusSoon();
     }
 
     private List<UIElement> FriendsProblemItems(string problem)
     {
-        _activityHost = null;
+        _applyActivity = null;
         var items = new List<UIElement> { StoreNote(FriendsProblemText(problem)) };
         if (problem is "nokey" or "private")
         {
@@ -607,56 +624,162 @@ public partial class MainWindow
         ShowFriendsItems(BuildFriends(friends, activity));
     }
 
-    private void FillActivity(StackPanel host, List<SteamStore.ActivityData> activity)
+    private static string LastSeenText(long lastLogoff)
     {
-        host.Children.Clear();
-        if (activity.Count == 0)
-            host.Children.Add(StoreNote("Seus amigos não jogaram nada nas últimas duas semanas (ou os perfis deles são privados)."));
-        else
-            foreach (var a in activity.Take(12)) host.Children.Add(MakeActivityRow(a));
-        Translator.Refresh(host);
+        if (lastLogoff <= 0) return "Offline";
+        var ago = DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeSeconds(lastLogoff);
+        if (ago < TimeSpan.Zero) ago = TimeSpan.Zero;
+        if (ago.TotalMinutes < 60) return $"Offline · visto há {Math.Max(1, (int)ago.TotalMinutes)} min";
+        if (ago.TotalHours < 48) return $"Offline · visto há {(int)ago.TotalHours} h";
+        return $"Offline · visto há {(int)ago.TotalDays} d";
+    }
+
+    private void OpenSteamProfile(string steamId)
+    {
+        try
+        {
+            var uri = _library.SteamPath is not null ? "steam://url/SteamIDPage/" + steamId : "https://steamcommunity.com/profiles/" + steamId;
+            Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
     }
 
     private List<UIElement> BuildFriends(List<SteamStore.FriendData> friends, List<SteamStore.ActivityData>? activity)
     {
         var items = new List<UIElement>();
-        var libraryIds = new HashSet<string>(_all.Select(c => c.Game).Where(g => g.Source == "Steam").Select(g => g.Id));
-        var playing = friends.Where(f => f.GameId is not null && f.GameName is not null).ToList();
-        var online = friends.Where(f => f.PersonaState != 0 && SteamFriends.ChatUrl(f.SteamId) is not null)
-            .OrderByDescending(f => f.GameId is not null).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).Take(30).ToList();
+        var ordered = friends.OrderByDescending(f => f.PersonaState != 0).ThenByDescending(f => f.GameId is not null)
+            .ThenByDescending(f => f.PersonaState != 0 ? 0 : f.LastLogoff).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).Take(120).ToList();
+        var online = ordered.Where(f => f.PersonaState != 0).ToList();
+        var offline = ordered.Where(f => f.PersonaState == 0).ToList();
 
-        // Two columns that fill the screen: what is being played and the activity on the left, who is online on the right.
-        var layout = new Grid { Margin = new Thickness(0, 0, 0, 40) };
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(560) });
+        items.Add(new TextBlock { Text = "A abre  ·  ← → alternam entre Chat e Perfil  ·  B volta  ·  LB / RB trocam de página", FontSize = 17, Foreground = (Brush)FindResource("TextMuted"), Margin = new Thickness(2, 0, 0, 0) });
 
-        var left = new StackPanel { Margin = new Thickness(0, 0, 40, 0) };
-        left.Children.Add(StoreSection(playing.Count == 0 ? "Nenhum amigo está jogando agora"
-            : playing.Count == 1 ? "1 amigo está jogando agora" : $"{playing.Count} amigos estão jogando agora"));
-        if (playing.Count > 0)
+        var activityCells = new List<(SteamStore.FriendData Friend, Border Cell)>();
+        void AddGroup(string title, List<SteamStore.FriendData> list)
         {
-            var wrap = new WrapPanel { Margin = new Thickness(0, 4, 0, 10) };
-            foreach (var g in playing.GroupBy(f => f.GameId!))
-                wrap.Children.Add(MakeFriendGameCard(g.Key, g.First().GameName!, g.Select(f => f.Name).ToList(), libraryIds.Contains(g.Key)));
-            left.Children.Add(wrap);
+            if (list.Count == 0) return;
+            items.Add(StoreSection(title));
+            foreach (var f in list)
+            {
+                var (row, cell) = MakeFriendRow(f, activity);
+                activityCells.Add((f, cell));
+                items.Add(row);
+            }
+        }
+        if (online.Count == 0) items.Add(StoreSection("Nenhum amigo online"));
+        AddGroup($"Amigos online ({online.Count})", online);
+        AddGroup($"Offline ({offline.Count})", offline);
+        if (ordered.Count == 0) items.Add(StoreNote("Você ainda não tem amigos na Steam."));
+        items.Add(new Border { Height = 24 });
+
+        // the activity (slow) fills the "last game" of each friend when it arrives
+        _applyActivity = list =>
+        {
+            foreach (var (friend, cell) in activityCells)
+                if (friend.GameName is null) { cell.Child = BuildFriendActivity(friend, list); Translator.Refresh(cell); }
+        };
+        return items;
+    }
+
+    private (Border Row, Border ActivityCell) MakeFriendRow(SteamStore.FriendData friend, List<SteamStore.ActivityData>? activity)
+    {
+        var inGame = friend.GameName is not null;
+        var green = Color.FromRgb(0xA5, 0xE8, 0xB8);
+        var dotColor = inGame ? green : friend.PersonaState switch
+        {
+            0 => Color.FromRgb(0x5B, 0x66, 0x78), 1 => Color.FromRgb(0x9B, 0xE3, 0xFF), 2 => Color.FromRgb(0xFF, 0x8A, 0x8A), _ => Color.FromRgb(0xF2, 0xC8, 0x79),
+        };
+
+        var avatar = new Grid { Width = 64, Height = 64, VerticalAlignment = VerticalAlignment.Center };
+        avatar.Children.Add(MakeAvatar(friend.Avatar, 64));
+        avatar.Children.Add(new Ellipse
+        {
+            Width = 20, Height = 20, Fill = new SolidColorBrush(dotColor), Stroke = (Brush)FindResource("Surface"), StrokeThickness = 3,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -4, -4),
+        });
+
+        var status = friend.PersonaState == 0 ? LastSeenText(friend.LastLogoff) : friend.PersonaState switch { 2 => "Ocupado", 3 or 4 => "Ausente", _ => "Online" };
+        var text = new StackPanel { Margin = new Thickness(18, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = friend.Name, FontSize = 22, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+        text.Children.Add(new TextBlock
+        {
+            Text = status, FontSize = 16, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0),
+            Foreground = friend.PersonaState == 0 ? (Brush)FindResource("TextMuted") : new SolidColorBrush(dotColor),
+        });
+        var who = new Grid();
+        who.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        who.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        who.Children.Add(avatar);
+        Grid.SetColumn(text, 1); who.Children.Add(text);
+
+        var cell = new Border { Margin = new Thickness(8, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center, Child = BuildFriendActivity(friend, activity) };
+
+        var chat = SteamFriends.ChatUrl(friend.SteamId);
+        var chatButton = new Button { Style = (Style)FindResource("ToolButton"), Content = "Abrir chat", Margin = new Thickness(0, 0, 12, 0), IsEnabled = chat is not null };
+        chatButton.Click += (_, _) => { if (chat is not null) _ = OpenFriendChatAsync(chat, friend.Name); };
+        var profileButton = new Button { Style = (Style)FindResource("ToolButton"), Content = "Ver perfil" };
+        profileButton.Click += (_, _) => OpenSteamProfile(friend.SteamId);
+        System.Windows.Automation.AutomationProperties.SetName(chatButton, friend.Name + " - chat");
+        System.Windows.Automation.AutomationProperties.SetName(profileButton, friend.Name + " - perfil");
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        buttons.Children.Add(chatButton);
+        buttons.Children.Add(profileButton);
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 380 });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(who);
+        Grid.SetColumn(cell, 1); grid.Children.Add(cell);
+        Grid.SetColumn(buttons, 2); grid.Children.Add(buttons);
+
+        var row = new Border
+        {
+            CornerRadius = new CornerRadius(22), BorderThickness = new Thickness(1.5), Padding = new Thickness(18, 12, 18, 12), Margin = new Thickness(0, 0, 0, 10),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)), Background = new SolidColorBrush(Color.FromArgb(0x99, 0x12, 0x17, 0x22)), Child = grid,
+        };
+        row.IsKeyboardFocusWithinChanged += (_, e) =>
+        {
+            var on = (bool)e.NewValue;
+            row.BorderBrush = on ? (Brush)FindResource("Ring") : new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
+            row.Background = on ? (Brush)FindResource("SurfaceHi") : new SolidColorBrush(Color.FromArgb(0x99, 0x12, 0x17, 0x22));
+        };
+        return (row, cell);
+    }
+
+    /// <summary>What the friend plays now, or the game played most in the last two weeks.</summary>
+    private UIElement BuildFriendActivity(SteamStore.FriendData friend, List<SteamStore.ActivityData>? activity)
+    {
+        string? appId, game, label, detail = null;
+        var green = new SolidColorBrush(Color.FromRgb(0xA5, 0xE8, 0xB8));
+        var live = friend.GameId is not null && friend.GameName is not null;
+        if (live) { appId = friend.GameId; game = friend.GameName; label = "Jogando agora"; }
+        else
+        {
+            var last = activity?.FirstOrDefault(a => a.SteamId is not null ? a.SteamId == friend.SteamId : a.FriendName == friend.Name);
+            if (last is null)
+                return new TextBlock { Text = activity is null ? "Carregando…" : "Sem atividade recente", FontSize = 17, Foreground = (Brush)FindResource("TextMuted") };
+            appId = last.AppId; game = last.GameName; label = "Último jogo";
+            var hours = last.Minutes / 60.0;
+            detail = hours >= 1 ? $"{hours:0.#} h nas últimas 2 semanas" : $"{last.Minutes} min nas últimas 2 semanas";
         }
 
-        left.Children.Add(StoreSection("Atividade · últimas 2 semanas"));
-        var host = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
-        if (activity is null) host.Children.Add(StoreNote("Carregando atividade…"));
-        else FillActivity(host, activity);
-        _activityHost = host;
-        left.Children.Add(host);
-        layout.Children.Add(left);
+        var image = new Image { Stretch = Stretch.UniformToFill };
+        var thumb = new Grid { Width = 128, Height = 60, Clip = new RectangleGeometry(new Rect(0, 0, 128, 60), 8, 8), Background = (Brush)FindResource("SurfaceHi") };
+        thumb.Children.Add(image);
+        _ = FillStoreImageAsync(image, appId!, null, 260);
 
-        var right = new StackPanel();
-        right.Children.Add(StoreSection(online.Count == 0 ? "Nenhum amigo online" : $"Amigos online ({online.Count})"));
-        foreach (var f in online) right.Children.Add(MakeFriendChip(f));
-        Grid.SetColumn(right, 1);
-        layout.Children.Add(right);
+        var text = new StackPanel { Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = label, FontSize = 15, Foreground = live ? green : (Brush)FindResource("TextMuted") });
+        text.Children.Add(new TextBlock { Text = game, FontSize = 19, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+        if (detail is not null) text.Children.Add(new TextBlock { Text = detail, FontSize = 15, Foreground = (Brush)FindResource("TextMuted"), TextTrimming = TextTrimming.CharacterEllipsis });
 
-        items.Add(layout);
-        return items;
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.Children.Add(thumb);
+        Grid.SetColumn(text, 1); grid.Children.Add(text);
+        return grid;
     }
 
     private Ellipse MakeAvatar(string? url, double size)
@@ -671,87 +794,9 @@ public partial class MainWindow
         if (await FetchPictureAsync(url, width) is { } image) target.Fill = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
     }
 
-    private Button MakeFriendGameCard(string appId, string gameName, IReadOnlyList<string> friends, bool inLibrary)
-    {
-        const double w = 190, h = 285;
-        var image = new Image { Stretch = Stretch.UniformToFill };
-        var frame = new Grid { Width = w, Height = h, Clip = new RectangleGeometry(new Rect(0, 0, w, h), 18, 18), Background = (Brush)FindResource("Surface") };
-        frame.Children.Add(image);
-        var stack = new StackPanel { Width = w };
-        stack.Children.Add(frame);
-        stack.Children.Add(new TextBlock { Text = gameName, FontSize = 20, FontWeight = FontWeights.SemiBold, Margin = new Thickness(2, 10, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
-        stack.Children.Add(new TextBlock
-        {
-            Text = friends.Count == 1 ? "1 amigo jogando" : $"{friends.Count} amigos jogando", FontSize = 16, Foreground = (Brush)FindResource("TextSoft"), Margin = new Thickness(2, 2, 0, 0),
-        });
-        stack.Children.Add(new TextBlock
-        {
-            Text = string.Join(", ", friends.Take(3)) + (friends.Count > 3 ? $" e mais {friends.Count - 3}" : ""), FontSize = 15,
-            Foreground = (Brush)FindResource("TextMuted"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(2, 0, 0, 0),
-        });
-        if (inLibrary) stack.Children.Add(new TextBlock { Text = "Na biblioteca", FontSize = 15, Foreground = new SolidColorBrush(Color.FromRgb(0xA5, 0xE8, 0xB8)), Margin = new Thickness(2, 2, 0, 0) });
-
-        var button = new Button { Style = (Style)FindResource("StoreCard"), Content = stack, Margin = new Thickness(0, 0, 18, 12) };
-        System.Windows.Automation.AutomationProperties.SetName(button, gameName);
-        button.Click += (_, _) => OpenSteamStorePage(appId);
-        _ = SetPictureAsync(image, SteamStore.CoverUrl(appId), 340, appId);
-        return button;
-    }
-
     private async Task SetPictureAsync(Image target, string url, int width, string fallbackAppId)
     {
         if (await FetchPictureAsync(url, width) is { } image) { target.Source = image; return; }
         await FillStoreImageAsync(target, fallbackAppId, null, width);
-    }
-
-    private Button MakeFriendChip(SteamStore.FriendData friend)
-    {
-        var text = new StackPanel { Margin = new Thickness(14, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = friend.Name, FontSize = 20, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 360 });
-        text.Children.Add(new TextBlock
-        {
-            Text = SteamFriends.StatusOf(friend.PersonaState, friend.GameName), FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 360,
-            Foreground = friend.GameName is not null ? new SolidColorBrush(Color.FromRgb(0xA5, 0xE8, 0xB8)) : (Brush)FindResource("TextMuted"),
-        });
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(MakeAvatar(friend.Avatar, 56));
-        row.Children.Add(text);
-
-        var button = new Button { Style = (Style)FindResource("ListRow"), Content = row, Height = 84, HorizontalAlignment = HorizontalAlignment.Stretch };
-        System.Windows.Automation.AutomationProperties.SetName(button, friend.Name);
-        var chat = SteamFriends.ChatUrl(friend.SteamId);
-        button.Click += (_, _) => { if (chat is not null) _ = OpenFriendChatAsync(chat, friend.Name); };
-        return button;
-    }
-
-    private Button MakeActivityRow(SteamStore.ActivityData a)
-    {
-        var hours = a.Minutes / 60.0;
-        var detail = hours >= 1 ? $"{hours:0.#} h nas últimas 2 semanas" : $"{a.Minutes} min nas últimas 2 semanas";
-        var image = new Image { Stretch = Stretch.UniformToFill };
-        var thumb = new Grid { Width = 190, Height = 88, Clip = new RectangleGeometry(new Rect(0, 0, 190, 88), 8, 8), Background = (Brush)FindResource("SurfaceHi") };
-        thumb.Children.Add(image);
-        _ = FillStoreImageAsync(image, a.AppId, null, 380);
-
-        var title = new TextBlock { FontSize = 20, TextTrimming = TextTrimming.CharacterEllipsis };
-        title.Inlines.Add(new System.Windows.Documents.Run(a.FriendName) { FontWeight = FontWeights.Bold });
-        title.Inlines.Add(new System.Windows.Documents.Run(" jogou " + a.GameName));
-        var text = new StackPanel { Margin = new Thickness(16, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(title);
-        text.Children.Add(new TextBlock { Text = detail, FontSize = 16, Foreground = (Brush)FindResource("TextMuted"), Margin = new Thickness(0, 4, 0, 0) });
-
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var avatar = MakeAvatar(a.Avatar, 52);
-        grid.Children.Add(avatar);
-        Grid.SetColumn(text, 1); grid.Children.Add(text);
-        Grid.SetColumn(thumb, 2); grid.Children.Add(thumb);
-
-        var button = new Button { Style = (Style)FindResource("ListRow"), Content = grid };
-        System.Windows.Automation.AutomationProperties.SetName(button, $"{a.FriendName} jogou {a.GameName}");
-        button.Click += (_, _) => OpenSteamStorePage(a.AppId);
-        return button;
     }
 }
