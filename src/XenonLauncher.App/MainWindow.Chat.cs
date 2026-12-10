@@ -30,7 +30,7 @@ public partial class MainWindow
             if (chat == IntPtr.Zero) return; // the chat opened (or not) in Steam; there is nothing to steer
 
             WindowFront.BringToFront(chat);
-            var keyboard = new ChatKeyboard(chat, () => { _chatKeyboard = null; BackgroundPad.SetActive(_runs.Count > 0); BringLauncherToFront(); });
+            var keyboard = new ChatKeyboard(chat, () => { _chatKeyboard = null; BackgroundPad.SetActive(_runs.Count > 0 || XboxMode.Active); BringLauncherToFront(); });
             _chatKeyboard = keyboard;
             BackgroundPad.SetActive(true); // the Steam chat is in front: XInput hears nothing, so the controller is read in the background
             keyboard.Start();

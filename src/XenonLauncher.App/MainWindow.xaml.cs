@@ -117,6 +117,7 @@ public partial class MainWindow : Window
         InitRunWatch();
         InitAchievementWatch();
         InitIdleSleep();
+        if (XboxMode.Active) BackgroundPad.SetActive(true); // in the Xbox mode the launcher is often behind another window (Steam...): the controller mouse still needs the pad
         _ = PrefetchStoreAsync();
         StartCacheCleanup();
         InitSearch();

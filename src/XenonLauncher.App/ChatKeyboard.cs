@@ -31,6 +31,7 @@ internal sealed class ChatKeyboard : Window
     private int _row = 1, _col;
     private bool _shift, _caps, _hidden, _done;
     private IntPtr _handle;
+    private bool _inputFocused;
     private string _typed = "";
     private readonly TextBlock _preview = new()
     {
@@ -97,6 +98,26 @@ internal sealed class ChatKeyboard : Window
         Show();
         _watch.Start();
         Fit();
+        FocusSoon(700);
+    }
+
+    private void FocusSoon(int milliseconds)
+    {
+        _inputFocused = false;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
+        timer.Tick += (_, _) => { timer.Stop(); if (!_done && !_hidden) EnsureInput(); };
+        timer.Start();
+    }
+
+    /// <summary>The chat in front and its text box focused (a click just above the keyboard, where Steam keeps the box): without it the keys go nowhere.</summary>
+    private void EnsureInput()
+    {
+        if (!ChatWindows.IsInFront(_chat)) WindowFront.BringToFront(_chat);
+        var (x, y, width, height) = ChatWindows.Bounds(_chat);
+        var scale = _handle == IntPtr.Zero ? 1.0 : ChatWindows.Scale(_handle);
+        ChatWindows.Click(x + (int)(width * 0.45), y + height - (int)(46 * scale));
+        _inputFocused = true;
+        XboxMode.Note($"Chat: caixa de texto focada (janela na frente={ChatWindows.IsInFront(_chat)})");
     }
 
     /// <summary>The chat takes the whole screen above the keyboard, or the whole screen when the keyboard is hidden.</summary>
@@ -135,6 +156,7 @@ internal sealed class ChatKeyboard : Window
             case GamepadButton.Select:
                 _hidden = !_hidden;
                 Fit();
+                if (!_hidden) FocusSoon(300);
                 return;
             case GamepadButton.B:
                 ChatWindows.Close(_chat);
@@ -182,7 +204,14 @@ internal sealed class ChatKeyboard : Window
     /// <summary>Only types while the chat is in front (so nothing goes to another program by mistake).</summary>
     private void Send(Action action)
     {
-        if (!ChatWindows.IsInFront(_chat)) { WindowFront.BringToFront(_chat); Fit(); }
+        if (!ChatWindows.IsInFront(_chat) || !_inputFocused)
+        {
+            WindowFront.BringToFront(_chat);
+            Fit();
+            System.Threading.Thread.Sleep(120);
+            EnsureInput();
+            System.Threading.Thread.Sleep(80);
+        }
         action();
     }
 

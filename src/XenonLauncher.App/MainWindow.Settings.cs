@@ -380,7 +380,7 @@ public partial class MainWindow
     {
         Toggle("Menu dentro do jogo", "Com um jogo aberto, o atalho abaixo pausa o jogo, sem som, e abre o menu do XenonLauncher. Funciona também no Modo Xbox.", () => Cfg.InGameMenu, v => Cfg.InGameMenu = v);
         if (Cfg.InGameMenu)
-            AddRow("Atalho do menu", "Select + Start: segure os dois por 1 segundo. Botão Xbox (Guide/Home): um toque, só em controles Xbox. Se o Windows abrir a Barra de Jogos, desligue \"Abrir a Barra de Jogos do Xbox usando este botão\" em Configurações do Windows > Jogos.", Text(Cfg.InGameMenuShortcut == "Guide" ? "Botão Xbox" : "Select + Start"), () =>
+            AddRow("Atalho do menu", "Select + Start: aperte os dois juntos. Botão Xbox (Guide/Home): um toque, só em controles Xbox. Se o Windows abrir a Barra de Jogos, desligue \"Abrir a Barra de Jogos do Xbox usando este botão\" em Configurações do Windows > Jogos.", Text(Cfg.InGameMenuShortcut == "Guide" ? "Botão Xbox" : "Select + Start"), () =>
             {
                 Cfg.InGameMenuShortcut = Cfg.InGameMenuShortcut == "Guide" ? "SelectStart" : "Guide";
                 _pad.GuideShortcut = Cfg.InGameMenuShortcut == "Guide";

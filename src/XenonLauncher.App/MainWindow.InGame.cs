@@ -53,9 +53,9 @@ public partial class MainWindow
             }),
         }.Where(i => !(run.IsApp && i.Id is "suspend" or "fpsmenu")).ToList();
         var overlay = new InGameMenu(run.Card, run.IsApp, run.Started, items, 1.0, action => OnInGameChoice(action));
-        if (!run.IsApp) _ = FillMenuAchievementsAsync(overlay, run.Card);
         overlay.Closed += (_, _) => { if (ReferenceEquals(_igOverlay, overlay)) _igOverlay = null; };
         _igOverlay = overlay;
+        if (!run.IsApp) _ = FillMenuAchievementsAsync(overlay, run.Card); // after _igOverlay is set: a cached answer used to be dropped as "menu closed"
         UpdatePerfOverlay(); // the menu is on: the counters step aside
         try { overlay.Show(); }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -106,10 +106,11 @@ public partial class MainWindow
                 if (set.Problem is null or "noprogress" or "none") _achCache[card.Key] = (DateTime.UtcNow, set);
             }
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or EpicSignInException or OperationCanceledException)
+        catch (Exception)
         {
-            set = AchievementSet.Failed("fetch");
+            set = AchievementSet.Failed("fetch"); // whatever went wrong, the menu must not stay on "Carregando conquistas…"
         }
+        set ??= AchievementSet.Failed("fetch");
         if (set.Items.Count == 0) problem = AchievementProblemText(set.Problem);
         if (!ReferenceEquals(_igOverlay, menu)) return; // the menu was closed meanwhile
         menu.SetAchievements(set, problem, (image, url) => _ = SetThumbAsync(image, url, 112));
@@ -196,7 +197,7 @@ public partial class MainWindow
                     break;
                 case "close": await StopGameAsync(run); break;
                 case "kill": await ForceStopAsync(run); BringLauncherToFront(); break;
-                case "sleep": SetSuspendState(false, false, false); break;
+                case "sleep": _ = Task.Run(() => SetSuspendState(false, false, false)); break; // never on the interface thread: OnPowerMode needs it while the PC goes to sleep
                 case "restart": Process.Start(new ProcessStartInfo("shutdown", "/r /t 0") { CreateNoWindow = true, UseShellExecute = false }); break;
                 case "shutdown": Process.Start(new ProcessStartInfo("shutdown", "/s /t 0") { CreateNoWindow = true, UseShellExecute = false }); break;
             }

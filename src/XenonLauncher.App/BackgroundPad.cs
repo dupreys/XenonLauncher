@@ -12,9 +12,12 @@ internal static class BackgroundPad
 {
     internal readonly record struct Reading(
         bool A, bool B, bool X, bool Y, bool LeftShoulder, bool RightShoulder, bool View, bool Menu,
-        bool Up, bool Down, bool Left, bool Right, bool LeftTrigger, bool RightTrigger)
+        bool Up, bool Down, bool Left, bool Right, bool LeftTrigger, bool RightTrigger,
+        float LX = 0, float LY = 0, float RX = 0, float RY = 0, bool R3 = false)
     {
-        public bool Any => A || B || X || Y || LeftShoulder || RightShoulder || View || Menu || Up || Down || Left || Right || LeftTrigger || RightTrigger;
+        // The D-pad fields are the hat only; the sticks come apart (up and right are positive) so the controller-as-mouse can use them.
+        public bool Any => A || B || X || Y || LeftShoulder || RightShoulder || View || Menu || Up || Down || Left || Right || LeftTrigger || RightTrigger
+            || R3 || Math.Abs(LX) > 0.2f || Math.Abs(LY) > 0.2f || Math.Abs(RX) > 0.2f || Math.Abs(RY) > 0.2f;
     }
 
     private static readonly object Lock = new();
@@ -40,6 +43,8 @@ internal static class BackgroundPad
         _thread.Start();
     }
 
+    private static float Big(float a, float b) => Math.Abs(b) > Math.Abs(a) ? b : a;
+
     /// <summary>Every listened-to controller's latest state, combined.</summary>
     public static Reading Current
     {
@@ -52,7 +57,8 @@ internal static class BackgroundPad
                 foreach (var r in Readings.Values)
                     all = new Reading(all.A | r.A, all.B | r.B, all.X | r.X, all.Y | r.Y, all.LeftShoulder | r.LeftShoulder, all.RightShoulder | r.RightShoulder,
                         all.View | r.View, all.Menu | r.Menu, all.Up | r.Up, all.Down | r.Down, all.Left | r.Left, all.Right | r.Right,
-                        all.LeftTrigger | r.LeftTrigger, all.RightTrigger | r.RightTrigger);
+                        all.LeftTrigger | r.LeftTrigger, all.RightTrigger | r.RightTrigger,
+                        Big(all.LX, r.LX), Big(all.LY, r.LY), Big(all.RX, r.RX), Big(all.RY, r.RY), all.R3 | r.R3);
                 return all;
             }
         }
@@ -223,7 +229,7 @@ internal static class BackgroundPad
         public Reading Decode(byte[] report)
         {
             _report = report;
-            bool a = false, b = false, x = false, y = false, lb = false, rb = false, view = false, menu = false;
+            bool a = false, b = false, x = false, y = false, lb = false, rb = false, view = false, menu = false, r3 = false;
             var count = (uint)_usages.Length;
             if (HidP_GetUsages(0, 0x09, 0, _usages, ref count, _preparsed, report, (uint)report.Length) == HidpStatusSuccess)
             {
@@ -239,6 +245,7 @@ internal static class BackgroundPad
                         case 6: rb = true; break;
                         case 7: view = true; break;
                         case 8: menu = true; break;
+                        case 10: r3 = true; break;
                     }
                 }
             }
@@ -256,13 +263,10 @@ internal static class BackgroundPad
 
             // Left stick for the menu: HID Y grows downward.
             double sx = Axis(0x30), sy = Axis(0x31);
-            if (sx < -0.55) left = true;
-            if (sx > 0.55) right = true;
-            if (sy < -0.55) up = true;
-            if (sy > 0.55) down = true;
+            double rx = Axis(0x33), ry = Axis(0x34);
 
             var (lt, rt) = Triggers();
-            return new Reading(a, b, x, y, lb, rb, view, menu, up, down, left, right, lt > 0.5, rt > 0.5);
+            return new Reading(a, b, x, y, lb, rb, view, menu, up, down, left, right, lt > 0.5, rt > 0.5, (float)sx, (float)-sy, (float)rx, (float)-ry, r3);
         }
 
         private (int Value, int Min, int Max)? Value(ushort usage, ushort page = 0x01)

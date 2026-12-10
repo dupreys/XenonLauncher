@@ -1,6 +1,6 @@
 # XenonLauncher: notas de versão
 
-## v1.0.3
+## v1.0.4
 
 Novidades
 
@@ -41,8 +41,16 @@ Melhorias
 - **Som depois de acordar o PC com jogo pausado:** ao acordar, o Windows refaz os dispositivos de som e um jogo congelado não responde, deixando o sistema sem som até fechar o jogo. Agora, ao acordar, cada jogo pausado é descongelado (mudo) por cerca de 8 s para o som se refazer e congelado de novo. Os passos ficam no xbox-mode.log ("O PC acordou: descongelando…").
 
 - Modo desktop: aviso de atualização pendente do jogo (ícone ao lado do nome na lista e faixa "Atualização pendente" nos detalhes, que acompanham a verificação de atualizações).
-- Modo desktop (teste visual): detalhes do jogo com o wallpaper no topo (esmaecendo para o fundo), a capa quadrada sobre o canto e o nome ao lado. Se não gostar, voltar ao zip v1.0.3 anterior (capa quadrada grande sem wallpaper), guardado em backups/XenonLauncher_v1.0.3_antes-visual-desktop.zip.
 - Configurações > Jogos: "Atalho do menu" dentro do jogo, com 2 opções: Select + Start (segurar 1 s) ou botão Xbox/Guide (um toque, lido por XInputGetStateEx; só controles Xbox; a Barra de Jogos do Windows pode capturar o botão).
+- Correção: conquistas no menu do jogo às vezes não apareciam (a resposta em cache era descartada porque o menu ainda não estava registrado; qualquer erro na leitura deixava "Carregando conquistas…" para sempre).
+- Correção: "Dormir o PC" (menu do jogo, menu de energia e atalhos) travava ao voltar: a chamada rodava na thread da interface e o aviso de suspensão (que pausa os jogos) esperava por ela. Agora roda em outra thread e a espera tem limite de 3 s.
+- Chat de amigos: o teclado agora garante que o chat da Steam esteja na frente e clica na caixa de texto (logo acima do teclado) antes de digitar, e de novo ao mostrar o teclado ou perder o foco; o texto antes não chegava ao chat porque a caixa não tinha o foco. O passo fica no xbox-mode.log ("Chat: caixa de texto focada").
+- Quick Resume: a linha de jogos abertos (e a primeira parte de Recentes) mostra só jogos; aplicativos ficaram de fora por enquanto.
+- Menu dentro do jogo: Select + Start abre na hora (antes era preciso segurar 1 s).
+- Controle como mouse no Modo Xbox: com a Steam (ou outro programa) na frente o XInput não entrega nada ao launcher, então a leitura em segundo plano (BackgroundPad) agora também traz os analógicos e o R3, e fica ligada o tempo todo no Modo Xbox. Antes o Select + R3 nunca chegava.
+- Opções do jogo (engrenagem): "Editar informações" agora reúne o nome, as opções de inicialização e o Quick Resume do jogo numa só tela (os dois últimos saíram da lista do menu). Novo botão de troféu ao lado da engrenagem na página do jogo (Steam e Epic instalados): abre as conquistas daquele jogo na página Conquistas.
+- Desempenho no modo tela cheia: a leitura do controle (XInput e winmm, que podem levar alguns milissegundos quando não há controle ligado) agora roda em outra thread, e a interface só pega a última leitura; ajustes de inicialização do .NET (sem PGO, GC concorrente).
+- Modo desktop: o visual dos detalhes voltou ao original (só a capa quadrada, sem wallpaper); o aviso de atualização pendente continua.
 - Controle como mouse (novo): **Select + R3** liga e desliga em qualquer lugar (também sobre jogos e janelas da Steam). Analógico esquerdo move o cursor (LT deixa lento), analógico direito rola, A clica (segurar arrasta), B clique direito, X teclado na tela, Y Enter, direcional = setas, LB/RB voltar/avançar, Start tecla Windows. Um aviso aparece na parte de baixo da tela. Com o modo ligado a navegação do launcher fica pausada. Não funciona no modo desktop (janela própria, que já usa o mouse).
 - Correção do build: faltavam `IdleSleepBattery`, `IdleSleepPlugged` e `IdleSleepChoices` em `AppSettings`.
 - Chat de amigos: teclado bem mais baixo (276 DIP, teclas menores) para o chat da Steam ficar visível, com linha de prévia do texto digitado; o controle agora é lido em segundo plano enquanto o chat está aberto (BackgroundPad), então os botões funcionam com a janela da Steam na frente.

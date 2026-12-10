@@ -50,11 +50,20 @@ public partial class MainWindow
         DetailUninstall.Visibility = !card.Game.NotInstalled && (FromStore(card.Game) || card.Game.Source == "Manual") ? Visibility.Visible : Visibility.Collapsed;
         DetailUninstallText.Text = UninstallLabel();
         UpdateUpdateButton(card);
+        DetailAch.Visibility = card.Game.Source is "Steam" or "Epic" && !card.Game.NotInstalled ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>"Atualizar" shows while an installed Epic / GOG game has a newer build.</summary>
     private void UpdateUpdateButton(GameCard card) =>
         DetailUpdate.Visibility = !card.Game.NotInstalled && GameUpdates.Has(card.Game) ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The trophy next to the gear: the achievements of this game, on the Conquistas page.</summary>
+    private void OnDetailAchievements(object sender, RoutedEventArgs e)
+    {
+        if (_detail is not { } card) return;
+        ShowPage("Achievements");
+        OpenAchGame(card);
+    }
 
     private void OnUpdateGameClick(object sender, RoutedEventArgs e)
     {

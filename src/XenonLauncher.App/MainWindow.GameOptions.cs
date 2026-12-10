@@ -55,7 +55,6 @@ public partial class MainWindow
     {
         _gpCts?.Cancel();
         GpHint.Visibility = mode == "hint" ? Visibility.Visible : Visibility.Collapsed;
-        GpLaunchPanel.Visibility = mode == "launch" ? Visibility.Visible : Visibility.Collapsed;
         GpNamePanel.Visibility = mode == "name" ? Visibility.Visible : Visibility.Collapsed;
         GpArtPanel.Visibility = mode == "art" ? Visibility.Visible : Visibility.Collapsed;
         if (mode != "art") GpArtResults.Children.Clear();
@@ -81,15 +80,12 @@ public partial class MainWindow
 
     // ---- Launch options ---------------------------------------------------------------------------------------------
 
-    private void OnGpLaunch(object sender, RoutedEventArgs e)
+    private void FillLaunchOptions(GameCard card)
     {
-        if (_detail is not { } card) return;
-        ShowGpMode("launch");
         GpLaunchBox.Text = App.Settings.LaunchOptions.GetValueOrDefault(card.Key) ?? "";
         GpLaunchHint.Text = card.Game.Source == "Epic" && !(Legendary.IsDownloaded && Legendary.IsInstalledByLegendary(card.Game.Id))
             ? "Na Epic, as opções só valem para jogos instalados pelo Xenon."
             : "Argumentos extras ao abrir o jogo, por exemplo -windowed -novid.";
-        GpLaunchBox.Focus();
     }
 
     private void OnGpLaunchSave(object sender, RoutedEventArgs e)
@@ -114,6 +110,8 @@ public partial class MainWindow
         if (_detail is not { } card) return;
         ShowGpMode("name");
         GpNameBox.Text = card.Name;
+        FillLaunchOptions(card);
+        UpdateQrText();
         GpNameBox.Focus();
         GpNameBox.SelectAll();
     }

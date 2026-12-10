@@ -22,17 +22,18 @@ public partial class MainWindow
             var run = live.FirstOrDefault(r => r.Card.Key == card.Key);
             card.SetRunState(run is not null, run?.Suspended == true);
         }
-        var sig = string.Join(",", live.Select(r => r.Card.Key));
+        var shelf = live.Where(r => !r.IsApp).ToList(); // for now only games are in the Quick Resume line (apps are never paused)
+        var sig = string.Join(",", shelf.Select(r => r.Card.Key));
         if (sig == _shelfSig) return;
         _shelfSig = sig;
         var inRow = App.Settings.QuickResumePlace == "Row";
-        OpenRow.ItemsSource = inRow ? null : live.Select(r => r.Card).ToList();
-        OpenShelf.Visibility = live.Count > 0 && !inRow ? Visibility.Visible : Visibility.Collapsed;
+        OpenRow.ItemsSource = inRow ? null : shelf.Select(r => r.Card).ToList();
+        OpenShelf.Visibility = shelf.Count > 0 && !inRow ? Visibility.Visible : Visibility.Collapsed;
         if (inRow) { _homeSig = ""; Rebuild(); } // the games take the first places of Recentes
     }
 
     /// <summary>The open and paused games, in the order of the shelf (used when they are shown at the start of Recentes).</summary>
-    private List<GameCard> LiveCards() => _runs.Values.Where(r => !r.Stopping && (r.Running || r.Suspended)).OrderBy(r => r.IsApp).ThenBy(r => r.Started).Select(r => r.Card).ToList();
+    private List<GameCard> LiveCards() => _runs.Values.Where(r => !r.IsApp && !r.Stopping && (r.Running || r.Suspended)).OrderBy(r => r.Started).Select(r => r.Card).ToList();
 
     private void ActivateRun(GameRun run)
     {
@@ -92,7 +93,7 @@ public partial class MainWindow
         if (e.Mode == Microsoft.Win32.PowerModes.Resume) { _ = Dispatcher.BeginInvoke(new Action(() => _ = ThawForAudioAsync())); return; }
         if (e.Mode != Microsoft.Win32.PowerModes.Suspend || !App.Settings.SleepFreeze) return;
         List<GameRun> todo = new();
-        try { Dispatcher.Invoke(() => todo = _runs.Values.Where(r => !r.IsApp && !r.Suspended && !r.Stopping && r.Running && !App.Settings.NoSuspend.Contains(r.Card.Key)).ToList()); }
+        try { Dispatcher.Invoke(() => todo = _runs.Values.Where(r => !r.IsApp && !r.Suspended && !r.Stopping && r.Running && !App.Settings.NoSuspend.Contains(r.Card.Key)).ToList(), System.Windows.Threading.DispatcherPriority.Send, CancellationToken.None, TimeSpan.FromSeconds(3)); } // a timeout so the sleep never waits for a busy interface thread
         catch (Exception) { return; }
         foreach (var run in todo)
         {

@@ -66,7 +66,7 @@ public partial class MainWindow
         try
         {
             var snapshot = _runs.Values.ToList();
-            if (snapshot.Count == 0) { BackgroundPad.SetActive(false); _runTimer.Stop(); return; }
+            if (snapshot.Count == 0) { BackgroundPad.SetActive(XboxMode.Active); _runTimer.Stop(); return; }
             var open = await Task.Run(() => snapshot.ToDictionary(r => r.Card.Key, IsRunOpen));
             var (frontPid, frontPath) = await Task.Run(ForegroundProcess);
             var frontWindow = GetForegroundWindow();
@@ -107,7 +107,7 @@ public partial class MainWindow
             _gameInFront = inFront.Count > 0;
             _frontRun = inFront.OrderBy(r => r.IsApp).FirstOrDefault(); // a game wins over a launcher of games such as Steam
             UpdatePerfOverlay();
-            BackgroundPad.SetActive(_runs.Count > 0); // the controller is read in the background while a game is open
+            BackgroundPad.SetActive(_runs.Count > 0 || XboxMode.Active); // the controller is read in the background while a game is open
             UpdatePlayButton();
             if (_runs.Count == 0) _runTimer.Stop();
             if (backToLauncher) { BringLauncherToFront(); _ = RefreshAsync(); } // new last-played and play time

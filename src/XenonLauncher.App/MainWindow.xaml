@@ -375,6 +375,9 @@
                             <Button x:Name="DetailSettings" Style="{StaticResource ToolButton}" Height="96" Width="96" Margin="12,0,0,0" Click="OnGameOptionsClick" ToolTip="Opções do jogo">
                                 <local:Ico Data="{StaticResource IcoGear}" Width="32" Height="32"/>
                             </Button>
+                            <Button x:Name="DetailAch" Style="{StaticResource ToolButton}" Height="96" Width="96" Margin="12,0,0,0" Click="OnDetailAchievements" Visibility="Collapsed" ToolTip="Conquistas do jogo">
+                                <local:Ico Data="{StaticResource IcoTrophy}" Width="32" Height="32"/>
+                            </Button>
                             <Button x:Name="DetailUninstall" Style="{StaticResource ToolButton}" Height="96" Margin="12,0,0,0" Padding="26,0" Click="OnUninstallClick" Visibility="Collapsed" ToolTip="Desinstalar o jogo">
                                 <StackPanel Orientation="Horizontal">
                                     <local:Ico Data="{StaticResource IcoTrash}" Width="30" Height="30" VerticalAlignment="Center"/>
@@ -414,9 +417,6 @@
                             <Button x:Name="GpMenuName" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpName">
                                 <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoPencil}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuNameText" Text="Editar informações" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
                             </Button>
-                            <Button x:Name="GpMenuLaunch" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpLaunch">
-                                <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoPencil}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuLaunchText" Text="Opções de inicialização" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
-                            </Button>
                             <Button x:Name="GpMenuCover" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpCover">
                                 <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoImage}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuCoverText" Text="Alterar capa" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
                             </Button>
@@ -429,9 +429,6 @@
                             <Button x:Name="GpMenuReset" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpReset">
                                 <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoUndo}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuResetText" Text="Restaurar arte original" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
                             </Button>
-                            <Button x:Name="GpMenuQr" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpQuickResume">
-                                <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoUndo}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuQrText" Text="Quick Resume: ligado" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
-                            </Button>
                             <Button x:Name="GpMenuHide" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpHide">
                                 <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoEyeOff}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuHideText" Text="Ocultar jogo" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
                             </Button>
@@ -441,25 +438,33 @@
                                 <TextBlock x:Name="GpHint" FontSize="22" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap" VerticalAlignment="Top"
                                            Text="Escolha uma opção ao lado."/>
 
-                                <StackPanel x:Name="GpLaunchPanel" Visibility="Collapsed">
-                                    <TextBlock Text="Opções de inicialização" FontSize="20" Foreground="{StaticResource TextMuted}"/>
-                                    <TextBox x:Name="GpLaunchBox" FontSize="26" Padding="14,10" Margin="0,8,0,10" MaxLength="200" Background="{StaticResource Surface}" Foreground="White" CaretBrush="White" BorderBrush="#40FFFFFF"/>
-                                    <TextBlock x:Name="GpLaunchHint" FontSize="18" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap" Margin="0,0,0,18" Text="Argumentos extras ao abrir o jogo, por exemplo -windowed -novid."/>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button x:Name="GpLaunchSave" Style="{StaticResource ToolButton}" Content="Salvar opções" Click="OnGpLaunchSave" Height="64"/>
-                                        <Button x:Name="GpLaunchClear" Style="{StaticResource ToolButton}" Content="Limpar" Click="OnGpLaunchClear" Margin="14,0,0,0" Height="64"/>
-                                    </StackPanel>
-                                </StackPanel>
+                                <ScrollViewer x:Name="GpNamePanel" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-8,-6">
+                                    <StackPanel Margin="8,6,8,40">
+                                        <TextBlock Text="Nome do jogo" FontSize="20" Foreground="{StaticResource TextMuted}"/>
+                                        <TextBox x:Name="GpNameBox" FontSize="26" Padding="14,10" Margin="0,8,0,14" MaxLength="80" Background="{StaticResource Surface}" Foreground="White" CaretBrush="White" BorderBrush="#40FFFFFF"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button x:Name="GpNameSave" Style="{StaticResource ToolButton}" Content="Salvar nome" Click="OnGpNameSave" Height="64"/>
+                                            <Button x:Name="GpNameReset" Style="{StaticResource ToolButton}" Content="Usar o nome original" Click="OnGpNameReset" Margin="14,0,0,0" Height="64"/>
+                                        </StackPanel>
+                                        <TextBlock Text="O nome da loja não é alterado: só a forma como o jogo aparece aqui." FontSize="18" Foreground="{StaticResource TextMuted}" Margin="0,12,0,0" TextWrapping="Wrap"/>
 
-                                <StackPanel x:Name="GpNamePanel" Visibility="Collapsed">
-                                    <TextBlock Text="Nome do jogo" FontSize="20" Foreground="{StaticResource TextMuted}"/>
-                                    <TextBox x:Name="GpNameBox" FontSize="26" Padding="14,10" Margin="0,8,0,18" MaxLength="80" Background="{StaticResource Surface}" Foreground="White" CaretBrush="White" BorderBrush="#40FFFFFF"/>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button x:Name="GpNameSave" Style="{StaticResource ToolButton}" Content="Salvar nome" Click="OnGpNameSave" Height="64"/>
-                                        <Button x:Name="GpNameReset" Style="{StaticResource ToolButton}" Content="Usar o nome original" Click="OnGpNameReset" Margin="14,0,0,0" Height="64"/>
+                                        <Rectangle Height="1" Fill="#30FFFFFF" Margin="0,26,0,22"/>
+                                        <TextBlock Text="Opções de inicialização" FontSize="20" Foreground="{StaticResource TextMuted}"/>
+                                        <TextBox x:Name="GpLaunchBox" FontSize="26" Padding="14,10" Margin="0,8,0,10" MaxLength="200" Background="{StaticResource Surface}" Foreground="White" CaretBrush="White" BorderBrush="#40FFFFFF"/>
+                                        <TextBlock x:Name="GpLaunchHint" FontSize="18" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap" Margin="0,0,0,14" Text="Argumentos extras ao abrir o jogo, por exemplo -windowed -novid."/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button x:Name="GpLaunchSave" Style="{StaticResource ToolButton}" Content="Salvar opções" Click="OnGpLaunchSave" Height="64"/>
+                                            <Button x:Name="GpLaunchClear" Style="{StaticResource ToolButton}" Content="Limpar" Click="OnGpLaunchClear" Margin="14,0,0,0" Height="64"/>
+                                        </StackPanel>
+
+                                        <Rectangle Height="1" Fill="#30FFFFFF" Margin="0,26,0,22"/>
+                                        <TextBlock Text="Quick Resume" FontSize="20" Foreground="{StaticResource TextMuted}"/>
+                                        <Button x:Name="GpMenuQr" Style="{StaticResource ToolButton}" Height="64" Margin="0,8,0,10" HorizontalAlignment="Left" Click="OnGpQuickResume">
+                                            <StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoUndo}" Width="24" Height="24" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuQrText" Text="Quick Resume: ligado" FontSize="22" Margin="10,0,6,0"/></StackPanel>
+                                        </Button>
+                                        <TextBlock Text="Ligado: o jogo é pausado (sem som) quando você volta ao launcher. Desligado: ele continua aberto, só sem som." FontSize="18" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                     </StackPanel>
-                                    <TextBlock Text="O nome da loja não é alterado: só a forma como o jogo aparece aqui." FontSize="18" Foreground="{StaticResource TextMuted}" Margin="0,18,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
+                                </ScrollViewer>
 
                                 <Grid x:Name="GpArtPanel" Visibility="Collapsed">
                                     <Grid.RowDefinitions>

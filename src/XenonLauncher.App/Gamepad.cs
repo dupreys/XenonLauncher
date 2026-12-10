@@ -61,7 +61,7 @@ public sealed class Gamepad : IDisposable
     private bool _anyDown;
     private int _missed;
 
-    /// <summary>Select + Start held together for one second (works even when no window has focus).</summary>
+    /// <summary>Select + Start pressed together (works even when no window has focus).</summary>
     public event Action? ComboHeld;
 
     /// <summary>Select + B held together for two seconds: opens the launcher's menu over a running game.</summary>
@@ -71,13 +71,47 @@ public sealed class Gamepad : IDisposable
     private DateTime? _menuComboStart;
     private bool _menuComboFired;
 
-    private static readonly TimeSpan ComboHold = TimeSpan.FromMilliseconds(1000);
+    private static readonly TimeSpan ComboHold = TimeSpan.Zero; // the in-game menu opens the moment Select + Start are down
     private DateTime? _comboStart;
     private bool _comboFired;
 
-    public void Start() => _timer.Start();
+    // The slow calls (XInput and winmm, which can take milliseconds when a controller is not plugged in) run on their own thread; the
+    // interface thread only picks up the latest reading, so scanning for a controller can never make the launcher stutter.
+    private readonly object _gate = new();
+    private Pad _latest;
+    private bool _latestValid, _latestViaXInput;
+    private Thread? _worker;
+    private volatile bool _stop;
 
-    public void Dispose() => _timer.Stop();
+    public void Start()
+    {
+        _timer.Start();
+        if (_worker is not null) return;
+        _stop = false;
+        _worker = new Thread(ReadLoop) { IsBackground = true, Name = "GamepadRead", Priority = ThreadPriority.AboveNormal };
+        _worker.Start();
+    }
+
+    public void Dispose()
+    {
+        _timer.Stop();
+        _stop = true;
+    }
+
+    private void ReadLoop()
+    {
+        while (!_stop)
+        {
+            try
+            {
+                var viaXInput = TryReadXInput(out var pad);
+                var valid = viaXInput || TryReadJoystick(out pad);
+                lock (_gate) { _latest = valid ? pad : default; _latestValid = valid; _latestViaXInput = viaXInput; }
+            }
+            catch (Exception) { /* a driver that misbehaves must not end the reading */ }
+            Thread.Sleep(15);
+        }
+    }
 
     /// <summary>One reading of a controller, whatever API it came from.</summary>
     private struct Pad
@@ -88,10 +122,12 @@ public sealed class Gamepad : IDisposable
 
     private void Poll()
     {
-        var viaXInput = TryReadXInput(out var pad);
+        Pad pad;
+        bool viaXInput, valid;
+        lock (_gate) { pad = _latest; valid = _latestValid; viaXInput = _latestViaXInput; }
         // With a game in front XInput hears nothing: the HID reports read in the background (BackgroundPad) are added.
         var background = BackgroundPad.Current;
-        if (!viaXInput && !TryReadJoystick(out pad))
+        if (!valid)
         {
             if (!background.Any)
             {
@@ -106,6 +142,14 @@ public sealed class Gamepad : IDisposable
             pad.LeftShoulder |= background.LeftShoulder; pad.RightShoulder |= background.RightShoulder;
             pad.Select |= background.View; pad.Start |= background.Menu;
             pad.Up |= background.Up; pad.Down |= background.Down; pad.Left |= background.Left; pad.Right |= background.Right;
+            if (StickAsDpad)
+            {
+                pad.Left |= background.LX < -0.55f; pad.Right |= background.LX > 0.55f;
+                pad.Up |= background.LY > 0.55f; pad.Down |= background.LY < -0.55f;
+            }
+            pad.R3 |= background.R3;
+            if (Math.Abs(pad.LX) < 0.05f && Math.Abs(pad.LY) < 0.05f) { pad.LX = background.LX; pad.LY = background.LY; }
+            if (Math.Abs(pad.RX) < 0.05f && Math.Abs(pad.RY) < 0.05f) { pad.RX = background.RX; pad.RY = background.RY; }
             pad.LeftTrigger |= background.LeftTrigger; pad.RightTrigger |= background.RightTrigger;
             if (XboxMode.Active) XboxMode.LogOnce("bgpad", "Entrada do controle chegou pela leitura em segundo plano.");
         }

@@ -66,6 +66,22 @@ internal static class ChatWindows
         SetWindowPos(window, IntPtr.Zero, x, y, width, height, 0x0004 | 0x0010 /* no z-order change, no activate */);
     }
 
+    /// <summary>Clicks at a screen point (pixels) and puts the cursor back where it was: gives the keyboard focus to the chat's text box.</summary>
+    public static void Click(int x, int y)
+    {
+        GetCursorPos(out var old);
+        SetCursorPos(x, y);
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+        SetCursorPos(old.X, old.Y);
+    }
+
+    public static (int X, int Y, int Width, int Height) Bounds(IntPtr window)
+    {
+        GetWindowRect(window, out var r);
+        return (r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+    }
+
     public static void PlaceKeyboard(IntPtr window, int x, int y, int width, int height) =>
         SetWindowPos(window, new IntPtr(-1) /* topmost */, x, y, width, height, 0x0010 | 0x0040 /* no activate, show */);
 
@@ -121,6 +137,11 @@ internal static class ChatWindows
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder text, int max);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetCursorPos(out Point p);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetWindowRect(IntPtr window, out Rect rect);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);

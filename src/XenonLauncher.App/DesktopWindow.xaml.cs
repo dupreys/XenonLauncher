@@ -490,7 +490,6 @@ public partial class DesktopWindow : Window
             return;
         }
         card.EnsureCoverLoaded();
-        card.EnsureWideLoaded();
         DetailsContent.DataContext = card;
         DetailsContent.Visibility = Visibility.Visible;
         DetailsEmpty.Visibility = Visibility.Collapsed;
