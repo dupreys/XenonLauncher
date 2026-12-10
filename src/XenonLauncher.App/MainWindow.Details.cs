@@ -21,7 +21,7 @@ public partial class MainWindow
     private void UpdatePageEnabled()
     {
         var settings = SettingsPage.Visibility == Visibility.Visible;
-        HomePage.IsEnabled = LibraryPage.IsEnabled = StorePage.IsEnabled = FriendsPage.IsEnabled = _panel is null && _detail is null && !settings;
+        HomePage.IsEnabled = LibraryPage.IsEnabled = StorePage.IsEnabled = FriendsPage.IsEnabled = AchPage.IsEnabled = _panel is null && _detail is null && !settings;
         DetailsPage.IsEnabled = _panel is null && !settings;
         Dock.IsEnabled = _detail is null && _panel is null && !settings;
         SettingsPage.IsEnabled = _panel is null;

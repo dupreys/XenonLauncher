@@ -24,6 +24,7 @@ public partial class MainWindow : Window
 
     private readonly LibraryService _library = new();
     private readonly Gamepad _pad = new();
+    private readonly DesktopControls _mouseMode;
     private DateTime _lastActivatedRefresh = DateTime.UtcNow;
     private DateTime _deactivatedAt = DateTime.MinValue;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -50,6 +51,7 @@ public partial class MainWindow : Window
         LibraryGrid.RequestBringIntoView += (_, e) => e.Handled = true;
         PadBringIntoView(StoreContent);
         PadBringIntoView(FriendsContent);
+        PadBringIntoView(AchContent);
         // on the Home the X hint depends on the tile under the focus (Fechar jogo / Favoritar)
         AddHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, _) =>
         {
@@ -58,7 +60,10 @@ public partial class MainWindow : Window
         AppsPanel.RequestBringIntoView += (_, e) => e.Handled = true;
         _clock.Tick += (_, _) => UpdateClock();
         _hintTimer.Tick += (_, _) => { _hintTimer.Stop(); ShowHints(); };
+        _mouseMode = new DesktopControls(_pad);
+        _mouseMode.Changed += on => MouseModeToast.Show(on, on ? AppTexts.T("Analógico esquerdo move · A clica · B botão direito · X teclado · Select + R3 desliga") : "");
         _pad.ButtonPressed += OnPad;
+        _pad.GuideShortcut = Cfg.InGameMenuShortcut == "Guide";
         _pad.ComboHeld += OnInGameCombo;
     }
 
@@ -110,6 +115,8 @@ public partial class MainWindow : Window
         GameUpdates.Changed += OnGameUpdatesChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerMode;
         InitRunWatch();
+        InitAchievementWatch();
+        InitIdleSleep();
         _ = PrefetchStoreAsync();
         StartCacheCleanup();
         InitSearch();
@@ -149,16 +156,19 @@ public partial class MainWindow : Window
         LibraryPage.Visibility = page == "Library" ? Visibility.Visible : Visibility.Collapsed;
         StorePage.Visibility = page == "Store" ? Visibility.Visible : Visibility.Collapsed;
         FriendsPage.Visibility = page == "Friends" ? Visibility.Visible : Visibility.Collapsed;
+        AchPage.Visibility = page == "Achievements" ? Visibility.Visible : Visibility.Collapsed;
         NavHome.IsChecked = page == "Home";
         NavLibrary.IsChecked = page == "Library" && _tab != "Search";
         NavSearch.IsChecked = page == "Library" && _tab == "Search";
         NavStore.IsChecked = page == "Store";
         NavFriends.IsChecked = page == "Friends";
+        NavAch.IsChecked = page == "Achievements";
         if (page == "Library") ApplyLibraryView();
         if (changed)
-            Motion.Enter(page switch { "Home" => HomePage, "Library" => LibraryPage, "Store" => StorePage, _ => FriendsPage }, 16, 300, fade: false);
+            Motion.Enter(page switch { "Home" => HomePage, "Library" => LibraryPage, "Store" => StorePage, "Achievements" => AchPage, _ => FriendsPage }, 16, 300, fade: false);
         if (page == "Store") _ = ShowStoreAsync();
         if (page == "Friends") _ = ShowFriendsAsync();
+        if (page == "Achievements") ShowAchievementsPage();
         Dispatcher.BeginInvoke(new Action(FocusContent), DispatcherPriority.Loaded);
     }
 
@@ -186,6 +196,7 @@ public partial class MainWindow : Window
         });
         if (_page == "Store") target = _storeTab switch { "Deals" => StoreTabDeals, "Wish" => StoreTabWish, _ => StoreTabBrowse };
         else if (_page == "Friends") target = FirstButton(FriendsContent) ?? (UIElement)NavFriends;
+        else if (_page == "Achievements") target = FirstButton(AchContent) ?? (UIElement)NavAch;
         (target ?? (_page == "Home" ? NavHome : NavLibrary)).Focus();
     }
 
@@ -685,18 +696,20 @@ public partial class MainWindow : Window
         {
             if (_langOpen) { _langOpen = false; Rebuild(0); return; }
             if (_modesOpen) { _modesOpen = false; Rebuild(0); return; }
+            if (_storageDrive is not null) { _storageDrive = null; Rebuild(0); return; }
             CloseSettings();
             return;
         }
         if (_detail is not null) { CloseDetails(); return; }
-        if (_page is "Library" or "Store" or "Friends") ShowPage("Home");
+        if (AchBack()) return;
+        if (_page is "Library" or "Store" or "Friends" or "Achievements") ShowPage("Home");
     }
 
     /// <summary>LB / RB: walk through the pages of the dock (Início, Biblioteca, Pesquisar, Loja, Amigos).</summary>
     private void StepPage(int delta)
     {
-        var pages = new[] { "Home", "Library", "Search", "Store", "Friends" };
-        var at = _page switch { "Home" => 0, "Library" => InSearch ? 2 : 1, "Store" => 3, "Friends" => 4, _ => 0 };
+        var pages = new[] { "Home", "Library", "Search", "Store", "Friends", "Achievements" };
+        var at = _page switch { "Home" => 0, "Library" => InSearch ? 2 : 1, "Store" => 3, "Friends" => 4, "Achievements" => 5, _ => 0 };
         ShowPage(pages[(at + delta + pages.Length) % pages.Length]);
         Sfx.Play("tab");
     }
@@ -704,7 +717,7 @@ public partial class MainWindow : Window
     /// <summary>LT / RT: walk through the tabs inside the page (Biblioteca and Loja).</summary>
     private void StepTab(int delta)
     {
-        if (_page is "Home" or "Friends") return; // these pages have no tabs
+        if (_page is "Home" or "Friends" or "Achievements") return; // these pages have no tabs
         Sfx.Play("tab");
         if (_page == "Store")
         {
@@ -742,6 +755,8 @@ public partial class MainWindow : Window
 
     private void OnPad(GamepadButton button)
     {
+        if (_mouseMode.Active) return; // the controller is the mouse and keyboard now
+        if (IdleNoticeTakesPress()) return; // the press only cancels the "going to sleep" notice
         if (SplashActive) { Dispatcher.BeginInvoke(new Action(EndSplash)); return; }
         if (_igOverlay is { } overlay) { Dispatcher.BeginInvoke(new Action(() => overlay.HandleButton(button))); return; } // the menu over the game is open
         if (_chatKeyboard is { } chatKeyboard) { Dispatcher.BeginInvoke(new Action(() => chatKeyboard.Handle(button))); return; } // the Steam chat is in front

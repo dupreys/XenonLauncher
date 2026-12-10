@@ -39,11 +39,11 @@ public partial class DesktopWindow
 
     private static string AchDir => Path.Combine(SettingsStore.DefaultDirectory, "cache", "ach");
 
-    private static string AchFile(string key) =>
+    internal static string AchFile(string key) =>
         Path.Combine(AchDir, Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(key))) + ".json");
 
     /// <summary>The list of a game saved on the last visit, so the page opens at once while the new one is read.</summary>
-    private static (DateTime At, AchievementSet Set)? LoadAchDisk(string key)
+    internal static (DateTime At, AchievementSet Set)? LoadAchDisk(string key)
     {
         try
         {
@@ -55,7 +55,7 @@ public partial class DesktopWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
-    private static void SaveAchDisk(string key, AchievementSet set)
+    internal static void SaveAchDisk(string key, AchievementSet set)
     {
         if (set.Items.Count == 0 || set.Problem is not (null or "noprogress")) return;
         try
@@ -69,7 +69,7 @@ public partial class DesktopWindow
     private static string SetSignature(AchievementSet s) => s.Items.Count + ":" + s.UnlockedCount + ":" + s.Problem;
 
     /// <summary>Just the numbers of a Steam game (how many achievements, how many unlocked) from the small Web API answer; null when it cannot tell and the full page must be read.</summary>
-    private static async Task<(int Unlocked, int Total, bool Private)?> SteamCountAsync(string appId, string? steamId, string? apiKey, CancellationToken ct)
+    internal static async Task<(int Unlocked, int Total, bool Private)?> SteamCountAsync(string appId, string? steamId, string? apiKey, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(apiKey) || steamId is null) return null;
         var url = "https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/" +
@@ -95,7 +95,7 @@ public partial class DesktopWindow
         return null;
     }
 
-    private static string AchSummaryFile => Path.Combine(SettingsStore.DefaultDirectory, "cache", "ach-summary.json");
+    internal static string AchSummaryFile => Path.Combine(SettingsStore.DefaultDirectory, "cache", "ach-summary.json");
 
     private Dictionary<string, AchCount> Summaries()
     {

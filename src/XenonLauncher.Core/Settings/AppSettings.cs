@@ -94,6 +94,9 @@ public sealed class AppSettings
     /// <summary>Select + Start held while a game is open shows the launcher's menu over it.</summary>
     public bool InGameMenu { get; set; } = true;
 
+    /// <summary>What opens the menu over the game: "SelectStart" (held for a second) or "Guide" (the Xbox button, pressed).</summary>
+    public string InGameMenuShortcut { get; set; } = "SelectStart";
+
     /// <summary>Quick Resume: a game left in the background is paused (frozen, muted) when the launcher comes to the front.</summary>
     public bool QuickResume { get; set; } = true;
 
@@ -115,6 +118,15 @@ public sealed class AppSettings
     public string OverlayLastStyle { get; set; } = "full";
     public string OverlayPos { get; set; } = "top-left";
     public string OverlaySize { get; set; } = "M";
+
+    /// <summary>A pop-up over the game when an achievement of a Steam or Epic game is unlocked, and where it appears (bottom, top, bottom-right, top-right...).</summary>
+    public bool AchievementPopups { get; set; } = true;
+    public string AchievementPopupPos { get; set; } = "bottom";
+
+    /// <summary>Minutes without input before the PC sleeps by itself (0 = off), on battery and plugged in.</summary>
+    public int IdleSleepBattery { get; set; } = 15;
+    public int IdleSleepPlugged { get; set; } = 0;
+    public static readonly int[] IdleSleepChoices = { 0, 5, 10, 15, 20, 30, 45, 60, 120 };
 
     /// <summary>The one-time step that lets this account read frame times (Performance Log Users) was done.</summary>
     public bool FpsSetupDone { get; set; }
@@ -265,6 +277,10 @@ public sealed class AppSettings
         if (OverlayLastStyle is not ("minimal" or "row" or "compact" or "full")) OverlayLastStyle = "full";
         if (OverlayPos is not ("top-left" or "top" or "top-right" or "bottom-left" or "bottom-right")) OverlayPos = "top-left";
         if (OverlaySize is not ("S" or "M" or "L")) OverlaySize = "M";
+        if (AchievementPopupPos is not ("bottom" or "top" or "bottom-left" or "bottom-right" or "top-left" or "top-right")) AchievementPopupPos = "bottom";
+        if (!IdleSleepChoices.Contains(IdleSleepBattery)) IdleSleepBattery = 15;
+        if (!IdleSleepChoices.Contains(IdleSleepPlugged)) IdleSleepPlugged = 0;
+        if (InGameMenuShortcut is not ("SelectStart" or "Guide")) InGameMenuShortcut = "SelectStart";
         QuickResumeReserveGb = Math.Clamp(QuickResumeReserveGb, 2, 32);
         if (QuickResumePlace is not ("Strip" or "Row")) QuickResumePlace = "Strip";
         NoSuspend = (NoSuspend ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct(StringComparer.Ordinal).ToList();

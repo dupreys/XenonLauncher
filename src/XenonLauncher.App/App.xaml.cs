@@ -72,6 +72,7 @@ public partial class App : Application
         EventManager.RegisterClassHandler(typeof(System.Windows.Controls.Primitives.ToggleButton), System.Windows.Input.Mouse.MouseEnterEvent, new System.Windows.Input.MouseEventHandler(OnHoverFocus));
         Downloads = new DownloadCenter();
         base.OnStartup(e);
+        AppUpdater.CleanOldInstallers();
 
         // The window of the chosen mode (Settings > Sistema > Iniciar no modo); the Xbox full-screen experience always uses the full-screen mode.
         var window = ModeSwitch.Create(Settings.StartMode);

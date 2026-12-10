@@ -89,6 +89,7 @@ public partial class MainWindow
 
     private void OnPowerMode(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
+        if (e.Mode == Microsoft.Win32.PowerModes.Resume) { _ = Dispatcher.BeginInvoke(new Action(() => _ = ThawForAudioAsync())); return; }
         if (e.Mode != Microsoft.Win32.PowerModes.Suspend || !App.Settings.SleepFreeze) return;
         List<GameRun> todo = new();
         try { Dispatcher.Invoke(() => todo = _runs.Values.Where(r => !r.IsApp && !r.Suspended && !r.Stopping && r.Running && !App.Settings.NoSuspend.Contains(r.Card.Key)).ToList()); }
@@ -134,8 +135,7 @@ public partial class MainWindow
 
     private async Task CloseLiveRunAsync(GameRun run)
     {
-        await StopGameAsync(run);
-        Say($"{run.Card.Name} foi fechado.");
+        if (await StopGameAsync(run)) Say($"{run.Card.Name} foi fechado.");
         RefreshOpenShelf();
         RefocusSoon();
     }
@@ -168,11 +168,84 @@ public partial class MainWindow
             {
                 if (free >= ReserveBytes) break;
                 XboxMode.Note($"Pouca memória: fechando {oldest.Card.Name} ({oldest.CommitBytes / 1048576} MB)");
-                Say($"Pouca memória: fechei {oldest.Card.Name}, que estava pausado.");
-                await StopGameAsync(oldest);
-                free += oldest.CommitBytes;
+                Say($"Pouca memória: fechando {oldest.Card.Name}, que estava pausado. Ele tem tempo para salvar.");
+                if (await CloseForRoomAsync(oldest)) free += oldest.CommitBytes;
             }
         }
         catch (Exception) { }
+    }
+
+    /// <summary>
+    /// Closes a paused game to make room, giving it time to save: it is woken, asked to close like the X of its window, and waited for up
+    /// to 20 s. A game that does not close in time is NOT killed: it goes back to Quick Resume. Returns true when it is gone.
+    /// </summary>
+    private async Task<bool> CloseForRoomAsync(GameRun run)
+    {
+        if (run.Stopping) return false;
+        var folder = run.Folder;
+        await ResumeRunAsync(run, toFront: false);
+        run.Stopping = true;
+        UpdatePlayButton();
+        var gone = false;
+        try
+        {
+            gone = await Task.Run(() =>
+            {
+                GameFreeze.Mute(folder, true); // woken only to close: no sound
+                var processes = FindProcesses(folder);
+                foreach (var p in processes) { try { p.CloseMainWindow(); } catch { } p.Dispose(); }
+                for (var i = 0; i < 80; i++) // 20 s
+                {
+                    if (!StillRunning(folder)) return true;
+                    Thread.Sleep(250);
+                }
+                return false;
+            });
+        }
+        catch (Exception) { }
+        run.Stopping = false;
+        if (gone) { UpdatePlayButton(); return true; }
+        await SuspendRunAsync(run, announce: false); // back where it was
+        Say($"{run.Card.Name} não fechou a tempo e continua em Jogos abertos.");
+        return false;
+    }
+
+    /// <summary>
+    /// The PC woke up with paused games. Windows rebuilds the sound devices on a wake, and a frozen game cannot answer that: the whole system
+    /// stayed without sound until the game was closed. So each paused game is thawed (muted) for a few seconds, so it can take part in the
+    /// reset, and frozen again.
+    /// </summary>
+    private async Task ThawForAudioAsync()
+    {
+        var todo = _runs.Values.Where(r => !r.IsApp && r.Suspended && !r.NoFreeze && !r.Stopping && !r.Refreezing).ToList();
+        var muteOnly = _runs.Values.Where(r => !r.IsApp && r.Suspended && r.NoFreeze).ToList();
+        if (todo.Count == 0 && muteOnly.Count == 0) return;
+        XboxMode.Note($"O PC acordou: descongelando {todo.Count} jogo(s) por alguns segundos para o som se refazer.");
+        foreach (var run in todo) run.Refreezing = true;
+        try
+        {
+            await Task.Run(async () =>
+            {
+                foreach (var run in todo) { try { GameFreeze.Resume(run.Folder); GameFreeze.Mute(run.Folder, true); } catch (Exception) { } }
+                // the sound devices come back some seconds after the wake; a session created meanwhile starts unmuted, so the mute is repeated
+                for (var i = 0; i < 16; i++)
+                {
+                    await Task.Delay(500);
+                    foreach (var run in todo.Concat(muteOnly)) { try { GameFreeze.Mute(run.Folder, true); } catch (Exception) { } }
+                }
+                foreach (var run in todo)
+                {
+                    try
+                    {
+                        if (!run.Suspended || run.Stopping) continue; // it was resumed or closed in the meantime
+                        if (!GameFreeze.Suspend(run.Folder)) { run.NoFreeze = true; continue; }
+                        GameFreeze.Trim(run.Folder);
+                    }
+                    catch (Exception) { }
+                }
+            });
+        }
+        finally { foreach (var run in todo) run.Refreezing = false; }
+        XboxMode.Note("Jogos pausados de novo depois do sono.");
     }
 }

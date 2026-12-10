@@ -101,6 +101,8 @@ public sealed class GameCard : INotifyPropertyChanged
 
     public string UpdateText => XenonLauncher.Core.AppTexts.T("Atualização disponível");
 
+    public string PendingText => XenonLauncher.Core.AppTexts.T("Atualização pendente");
+
     public string PausedText => XenonLauncher.Core.AppTexts.T("Pausado");
 
     public string OpenText => XenonLauncher.Core.AppTexts.T("Aberto");

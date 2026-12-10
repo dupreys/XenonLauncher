@@ -1,6 +1,6 @@
 # XenonLauncher: notas de versão
 
-## v1.0.2
+## v1.0.3
 
 Novidades
 
@@ -28,6 +28,25 @@ Melhorias
 
 - **Fechar jogos abertos pela Home:** com o foco num jogo ou aplicativo de "Jogos abertos" (ou nos Recentes), o botão X vira "Fechar jogo" (aperte duas vezes para confirmar). O jogo pausado é acordado e fechado normalmente.
 - **Tela "Abrindo o jogo":** a capa agora aparece inteira, sem cortar, em qualquer proporção.
+
+- **Página Conquistas (modo tela cheia):** novo ícone de troféu na barra de baixo. Mostra as últimas conquistas desbloqueadas e os jogos da Steam e da Epic com progresso (barra, "12 de 50 · 24%"), os com desbloqueio mais recente primeiro. A abre as conquistas do jogo (as mais recentes primeiro, depois as bloqueadas); B volta à lista. Os números são lidos em segundo plano e compartilhados com o modo desktop. A antiga opção "Conquistas" dentro das opções do jogo foi removida.
+- **Quick Resume, mais seguro:** ao fechar jogos pausados para liberar memória, o jogo é acordado, recebe o pedido normal de fechar e tem até 20 s para salvar; se não fechar, não é morto e volta para Jogos abertos. Se o Windows não deixar fechar um jogo, o launcher avisa e mantém o jogo em Jogos abertos. Se o processo da janela não puder ser congelado, o resto é descongelado (nada fica meio congelado).
+- **Atualizações:** ao iniciar, o launcher apaga os instaladores antigos baixados em atualizações anteriores (cerca de 110 MB cada).
+
+- **Pop-ups de conquista por cima do jogo (modo tela cheia):** quando você desbloqueia uma conquista num jogo da Steam ou da Epic, aparece um cartão no visual do launcher com a imagem da conquista, o nome, a descrição, a raridade, o jogo e o progresso (barra, "12 de 50 · 24%"). Vários desbloqueios entram em fila. Em Configurações > Jogos: ligar/desligar, escolher a posição (6 opções) e "Testar o pop-up". Com chave da API da Steam o launcher confere a contagem a cada 30 s (leve); sem chave, e na Epic, lê a lista cerca de 1 vez por minuto.
+- **Armazenamento (Configurações > Sistema):** cada disco (interno, cartão microSD, outros) com espaço livre/total, barra de uso e quanto os jogos instalados nele ocupam. Aperte num disco para ver os jogos dele, do maior para o menor (os tamanhos que a loja não informa são medidos em segundo plano).
+
+- **Dormir ao ficar parado (modo tela cheia):** em Configurações > Sistema, dois tempos separados (na bateria e na tomada: Desligado, 5, 10, 15, 20, 30, 45 min, 1 h, 2 h). Sem teclado, mouse nem controle por esse tempo, aparece um aviso no centro da tela (por cima do jogo também) com contagem de 30 s; qualquer botão ou movimento cancela (e o botão do controle não vira clique no launcher). Em 0, o PC dorme, e os jogos abertos são pausados antes pelo "Pausar jogos ao dormir". Um vídeo ou programa que peça para manter a tela ligada segura o sono, exceto com um jogo aberto. Padrão: desligado. Os passos ficam no xbox-mode.log.
+
+- **Som depois de acordar o PC com jogo pausado:** ao acordar, o Windows refaz os dispositivos de som e um jogo congelado não responde, deixando o sistema sem som até fechar o jogo. Agora, ao acordar, cada jogo pausado é descongelado (mudo) por cerca de 8 s para o som se refazer e congelado de novo. Os passos ficam no xbox-mode.log ("O PC acordou: descongelando…").
+
+- Modo desktop: aviso de atualização pendente do jogo (ícone ao lado do nome na lista e faixa "Atualização pendente" nos detalhes, que acompanham a verificação de atualizações).
+- Modo desktop (teste visual): detalhes do jogo com o wallpaper no topo (esmaecendo para o fundo), a capa quadrada sobre o canto e o nome ao lado. Se não gostar, voltar ao zip v1.0.3 anterior (capa quadrada grande sem wallpaper), guardado em backups/XenonLauncher_v1.0.3_antes-visual-desktop.zip.
+- Configurações > Jogos: "Atalho do menu" dentro do jogo, com 2 opções: Select + Start (segurar 1 s) ou botão Xbox/Guide (um toque, lido por XInputGetStateEx; só controles Xbox; a Barra de Jogos do Windows pode capturar o botão).
+- Controle como mouse (novo): **Select + R3** liga e desliga em qualquer lugar (também sobre jogos e janelas da Steam). Analógico esquerdo move o cursor (LT deixa lento), analógico direito rola, A clica (segurar arrasta), B clique direito, X teclado na tela, Y Enter, direcional = setas, LB/RB voltar/avançar, Start tecla Windows. Um aviso aparece na parte de baixo da tela. Com o modo ligado a navegação do launcher fica pausada. Não funciona no modo desktop (janela própria, que já usa o mouse).
+- Correção do build: faltavam `IdleSleepBattery`, `IdleSleepPlugged` e `IdleSleepChoices` em `AppSettings`.
+- Chat de amigos: teclado bem mais baixo (276 DIP, teclas menores) para o chat da Steam ficar visível, com linha de prévia do texto digitado; o controle agora é lido em segundo plano enquanto o chat está aberto (BackgroundPad), então os botões funcionam com a janela da Steam na frente.
+- Modo Xbox: o botão "Modo desktop" do menu rápido continua visível, mas apagado e indisponível.
 
 ## v1.0.0
 

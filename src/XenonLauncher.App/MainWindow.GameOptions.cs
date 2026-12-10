@@ -58,7 +58,6 @@ public partial class MainWindow
         GpLaunchPanel.Visibility = mode == "launch" ? Visibility.Visible : Visibility.Collapsed;
         GpNamePanel.Visibility = mode == "name" ? Visibility.Visible : Visibility.Collapsed;
         GpArtPanel.Visibility = mode == "art" ? Visibility.Visible : Visibility.Collapsed;
-        GpAchPanel.Visibility = mode == "ach" ? Visibility.Visible : Visibility.Collapsed;
         if (mode != "art") GpArtResults.Children.Clear();
     }
 
@@ -312,44 +311,6 @@ public partial class MainWindow
 
     // ---- Achievements ------------------------------------------------------------------------------------------------
 
-    private async void OnGpAch(object sender, RoutedEventArgs e)
-    {
-        if (_detail is not { } card) return;
-        ShowGpMode("ach");
-        var cts = _gpCts = new CancellationTokenSource();
-        var game = card.Game;
-        var key = card.Key;
-        GpAchList.Children.Clear();
-        GpAchBar.Visibility = Visibility.Collapsed;
-
-        if (_achCache.TryGetValue(key, out var cached) && DateTime.UtcNow - cached.At < TimeSpan.FromMinutes(30))
-        {
-            RenderAchievements(cached.Set);
-            return;
-        }
-
-        GpAchSummary.Text = "Carregando conquistas…";
-        AchievementSet set;
-        try
-        {
-            if (game.Source == "Steam")
-                set = await SteamAchievements.FetchAsync(LibraryService.Web, game, _profile.SteamId, App.Settings.SteamWebApiKey, cts.Token);
-            else if (game.Source == "Epic")
-            {
-                var tokens = await _library.FreshEpicTokensAsync();
-                set = await new EpicAchievementsClient(LibraryService.Web).FetchAsync(tokens, game.CatalogNamespace, "pt-BR", cts.Token);
-            }
-            else set = AchievementSet.Failed("source");
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or EpicSignInException or OperationCanceledException)
-        {
-            set = AchievementSet.Failed("fetch");
-        }
-        if (cts.IsCancellationRequested || GpAchPanel.Visibility != Visibility.Visible) return;
-        if (set.Problem is null or "noprogress" or "none") _achCache[key] = (DateTime.UtcNow, set);
-        RenderAchievements(set);
-    }
-
     private static string? AchievementProblemText(string? problem) => problem switch
     {
         "noid" => "Não achei a sua conta da Steam para ler as conquistas.",
@@ -360,40 +321,6 @@ public partial class MainWindow
         "fetch" => "Não consegui carregar as conquistas agora. Tente de novo mais tarde.",
         _ => null,
     };
-
-    private void RenderAchievements(AchievementSet set)
-    {
-        GpAchList.Children.Clear();
-        if (set.Items.Count == 0)
-        {
-            GpAchBar.Visibility = Visibility.Collapsed;
-            GpAchSummary.Text = AchievementProblemText(set.Problem) ?? "Sem conquistas para mostrar.";
-            return;
-        }
-
-        var showState = set.Problem != "noprogress";
-        if (showState)
-        {
-            var unlocked = set.UnlockedCount;
-            GpAchBar.Visibility = Visibility.Visible;
-            GpAchBar.Value = (double)unlocked / set.Items.Count;
-            GpAchSummary.Text = $"{unlocked} de {set.Items.Count} conquistas · {(int)Math.Round(100.0 * unlocked / set.Items.Count)}%";
-        }
-        else
-        {
-            GpAchBar.Visibility = Visibility.Collapsed;
-            GpAchSummary.Text = $"{set.Items.Count} conquistas. A Epic não liberou o seu progresso agora, então só a lista aparece.";
-        }
-
-        Button? first = null;
-        foreach (var a in set.Items.Take(300))
-        {
-            var row = BuildAchievementRow(a, showState);
-            first ??= row;
-            GpAchList.Children.Add(row);
-        }
-        first?.Focus();
-    }
 
     private Button BuildAchievementRow(Achievement a, bool showState)
     {

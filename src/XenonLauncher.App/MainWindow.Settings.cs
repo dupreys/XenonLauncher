@@ -143,6 +143,7 @@ public partial class MainWindow
         _section = tag;
         _langOpen = false;
         _modesOpen = false;
+        _storageDrive = null;
         SecGeneral.IsChecked = tag == "General";
         SecLook.IsChecked = tag == "Look";
         SecGames.IsChecked = tag == "Games";
@@ -247,6 +248,7 @@ public partial class MainWindow
     private void BuildSystem()
     {
         if (_modesOpen) { BuildModeList(); return; }
+        if (_storageDrive is not null) { BuildStorageDrive(); return; }
         if (DisplayModes.List().Count > 1)
             AddRow("Resolução da tela", "Muda a resolução e a taxa de atualização do monitor principal. Você tem 15 segundos para confirmar; sem resposta, volta ao que era.", Text(DisplayModes.Current()?.ToString() ?? ""), () =>
             {
@@ -254,6 +256,9 @@ public partial class MainWindow
                 var all = DisplayModes.List();
                 Rebuild(Math.Max(0, all.FindIndex(m => m == DisplayModes.Current())));
             });
+        BuildStorageRows();
+        AddRow("Dormir ao ficar parado (na bateria)", "Sem mexer no controle, teclado ou mouse por esse tempo, o PC dorme sozinho. Um aviso de 30 segundos aparece antes, e qualquer botão cancela. Os jogos abertos são pausados antes, se \"Pausar jogos ao dormir\" estiver ligado.", Text(IdleChoiceName(Cfg.IdleSleepBattery)), () => { Cfg.IdleSleepBattery = NextIdleChoice(Cfg.IdleSleepBattery); App.Store.Save(Cfg); Rebuild(_rowIndex); });
+        AddRow("Dormir ao ficar parado (na tomada)", "O mesmo, quando o PC está ligado na tomada. Um vídeo ou outro programa que peça para manter a tela ligada impede o sono (menos com um jogo aberto).", Text(IdleChoiceName(Cfg.IdleSleepPlugged)), () => { Cfg.IdleSleepPlugged = NextIdleChoice(Cfg.IdleSleepPlugged); App.Store.Save(Cfg); Rebuild(_rowIndex); });
         AddRow("Abrir a pasta de dados", "Configurações, notificações e imagens do XenonLauncher.", Glyph(""), () =>
         {
             try
@@ -373,7 +378,15 @@ public partial class MainWindow
     /// <summary>Jogos: the menu over the game, Quick Resume and the performance overlay.</summary>
     private void BuildGames()
     {
-        Toggle("Menu dentro do jogo", "Segure Select + Start por 1 segundo com um jogo aberto: o jogo é pausado, sem som, e o menu do XenonLauncher abre. Funciona também no Modo Xbox.", () => Cfg.InGameMenu, v => Cfg.InGameMenu = v);
+        Toggle("Menu dentro do jogo", "Com um jogo aberto, o atalho abaixo pausa o jogo, sem som, e abre o menu do XenonLauncher. Funciona também no Modo Xbox.", () => Cfg.InGameMenu, v => Cfg.InGameMenu = v);
+        if (Cfg.InGameMenu)
+            AddRow("Atalho do menu", "Select + Start: segure os dois por 1 segundo. Botão Xbox (Guide/Home): um toque, só em controles Xbox. Se o Windows abrir a Barra de Jogos, desligue \"Abrir a Barra de Jogos do Xbox usando este botão\" em Configurações do Windows > Jogos.", Text(Cfg.InGameMenuShortcut == "Guide" ? "Botão Xbox" : "Select + Start"), () =>
+            {
+                Cfg.InGameMenuShortcut = Cfg.InGameMenuShortcut == "Guide" ? "SelectStart" : "Guide";
+                _pad.GuideShortcut = Cfg.InGameMenuShortcut == "Guide";
+                App.Store.Save(Cfg);
+                Rebuild(_rowIndex);
+            });
         Toggle("Quick Resume", "Ao voltar ao launcher, o jogo aberto é pausado (congelado e sem som) e fica em Jogos abertos até você continuar.", () => Cfg.QuickResume, v => Cfg.QuickResume = v);
         if (Cfg.QuickResume)
         {
@@ -409,6 +422,12 @@ public partial class MainWindow
                     Say(await PerfSampler.SetupAsync() ? "Pronto. Saia da sua conta do Windows e entre de novo para o FPS aparecer." : "A permissão não foi dada.");
                     Rebuild(_rowIndex);
                 });
+        }
+        Toggle("Pop-ups de conquista", "Quando você desbloqueia uma conquista num jogo da Steam ou da Epic, um aviso com a imagem, o nome e a descrição aparece por cima do jogo.", () => Cfg.AchievementPopups, v => Cfg.AchievementPopups = v);
+        if (Cfg.AchievementPopups)
+        {
+            AddRow("Posição do pop-up", null, Text(NameOf(PopupPositions, Cfg.AchievementPopupPos)), () => { Cfg.AchievementPopupPos = Next(PopupPositions, Cfg.AchievementPopupPos); App.Store.Save(Cfg); Rebuild(_rowIndex); });
+            AddRow("Testar o pop-up", "Mostra agora como o aviso fica.", null, TestAchievementPopup);
         }
     }
 

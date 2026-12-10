@@ -23,7 +23,7 @@ internal sealed class ChatKeyboard : Window
         new[] { "abc", "espaço", "enviar", "ocultar", "fechar chat" },
     };
 
-    private const int HeightDip = 400;
+    private const int HeightDip = 276;
     private readonly IntPtr _chat;
     private readonly Action _closed;
     private readonly List<(Border Box, TextBlock Label, string Key)>[] _rows;
@@ -31,6 +31,11 @@ internal sealed class ChatKeyboard : Window
     private int _row = 1, _col;
     private bool _shift, _caps, _hidden, _done;
     private IntPtr _handle;
+    private string _typed = "";
+    private readonly TextBlock _preview = new()
+    {
+        FontSize = 17, Foreground = Brushes.White, Margin = new Thickness(6, 0, 6, 4), TextTrimming = TextTrimming.CharacterEllipsis, Height = 26,
+    };
 
     public ChatKeyboard(IntPtr chat, Action closed)
     {
@@ -44,7 +49,8 @@ internal sealed class ChatKeyboard : Window
         Background = new LinearGradientBrush(Color.FromRgb(0x10, 0x1A, 0x2A), Color.FromRgb(0x06, 0x08, 0x0C), 90);
         Focusable = false;
 
-        var rows = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(90, 0, 90, 0) };
+        var rows = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(40, 0, 40, 0) };
+        rows.Children.Add(_preview);
         _rows = new List<(Border, TextBlock, string)>[Layout.Length];
         const double total = 11.5; // every row fills the width: the keys have a weight and the shorter rows get empty sides
         for (var r = 0; r < Layout.Length; r++)
@@ -61,8 +67,8 @@ internal sealed class ChatKeyboard : Window
             for (var k = 0; k < Layout[r].Length; k++)
             {
                 var key = Layout[r][k];
-                var label = new TextBlock { Text = key, FontSize = 24, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                var box = new Border { Height = 60, Margin = new Thickness(5), CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1.5), Child = label };
+                var label = new TextBlock { Text = key, FontSize = 19, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                var box = new Border { Height = 40, Margin = new Thickness(3), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1.5), Child = label };
                 int rowIndex = r, colIndex = _rows[r].Count;
                 box.MouseEnter += (_, _) => { _row = rowIndex; _col = colIndex; Paint(); };
                 box.MouseLeftButtonDown += (_, e) => { _row = rowIndex; _col = colIndex; Press(key); Paint(); e.Handled = true; };
@@ -74,11 +80,6 @@ internal sealed class ChatKeyboard : Window
             if (offset == 1) line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(side, GridUnitType.Star) });
             rows.Children.Add(line);
         }
-        rows.Children.Add(new TextBlock
-        {
-            Text = "A digitar   ·   X apagar   ·   Y espaço   ·   RT maiúsculas   ·   Menu mostrar/ocultar   ·   B fechar   ·   ou use o analógico e o A como mouse",
-            FontSize = 15, Foreground = (Brush)Application.Current.FindResource("TextSoft"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0),
-        });
         Content = rows;
         Paint();
 
@@ -148,8 +149,8 @@ internal sealed class ChatKeyboard : Window
             case GamepadButton.Up: _row = Math.Max(0, _row - 1); _col = Math.Min(_col, _rows[_row].Count - 1); break;
             case GamepadButton.Down: _row = Math.Min(_rows.Length - 1, _row + 1); _col = Math.Min(_col, _rows[_row].Count - 1); break;
             case GamepadButton.A: Press(_rows[_row][_col].Key); break;
-            case GamepadButton.X: Send(() => ChatWindows.PressKey(8)); break;
-            case GamepadButton.Y: Send(() => ChatWindows.TypeText(" ")); break;
+            case GamepadButton.X: Erase(); break;
+            case GamepadButton.Y: Type(" "); break;
             case GamepadButton.RightTrigger: _caps = !_caps; break;
         }
         Paint();
@@ -159,20 +160,24 @@ internal sealed class ChatKeyboard : Window
     {
         switch (key)
         {
-            case "⌫": Send(() => ChatWindows.PressKey(8)); break;
+            case "⌫": Erase(); break;
             case "⇧": _shift = !_shift; break;
             case "abc": _caps = !_caps; break;
-            case "espaço": Send(() => ChatWindows.TypeText(" ")); break;
-            case "enviar": Send(() => ChatWindows.PressKey(13)); break;
+            case "espaço": Type(" "); break;
+            case "enviar": Send(() => ChatWindows.PressKey(13)); _typed = ""; break;
             case "ocultar": _hidden = true; Fit(); break;
             case "fechar chat": ChatWindows.Close(_chat); Finish(); break;
             default:
                 var text = _shift || _caps ? key.ToUpperInvariant() : key;
-                Send(() => ChatWindows.TypeText(text));
+                Type(text);
                 _shift = false;
                 break;
         }
     }
+
+    private void Type(string text) { Send(() => ChatWindows.TypeText(text)); _typed += text; }
+
+    private void Erase() { Send(() => ChatWindows.PressKey(8)); if (_typed.Length > 0) _typed = _typed[..^1]; }
 
     /// <summary>Only types while the chat is in front (so nothing goes to another program by mistake).</summary>
     private void Send(Action action)
@@ -183,6 +188,8 @@ internal sealed class ChatKeyboard : Window
 
     private void Paint()
     {
+        var tail = _typed.Length > 70 ? "…" + _typed[^70..] : _typed;
+        _preview.Text = "✎  " + tail + "▏";
         var ring = (Brush)Application.Current.FindResource("Ring");
         var glass = new SolidColorBrush(Color.FromArgb(0x99, 0x12, 0x17, 0x22));
         var line = new SolidColorBrush(Color.FromArgb(0x1F, 255, 255, 255));

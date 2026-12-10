@@ -100,7 +100,9 @@ public partial class MainWindow
         StatsPanel.Visibility = name == "Stats" ? Visibility.Visible : Visibility.Collapsed;
         AudioPanel.Visibility = name == "Audio" ? Visibility.Visible : Visibility.Collapsed;
         NetworkPanel.Visibility = name == "Network" ? Visibility.Visible : Visibility.Collapsed;
-        DesktopModeButton.Visibility = ModeSwitch.Available ? Visibility.Visible : Visibility.Collapsed;
+        DesktopModeButton.Visibility = Visibility.Visible;
+        DesktopModeButton.IsEnabled = ModeSwitch.Available; // in the Xbox mode it stays in place, dimmed and out of reach
+        DesktopModeButton.Opacity = ModeSwitch.Available ? 1 : 0.4;
         FrameworkElement opened = name switch { "Notes" => NotifPanel, "Power" => PowerPanel, "Audio" => AudioPanel, "Network" => NetworkPanel, "Stats" => StatsPanel, _ => DownloadsPanel };
         Motion.Enter(opened, 14, 180);   // the dim and the panel fade in together: no black flash first
         Motion.Fade(TopDim, 180);

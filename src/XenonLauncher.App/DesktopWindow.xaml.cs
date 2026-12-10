@@ -58,8 +58,8 @@ public partial class DesktopWindow : Window
         _runTimer.Tick += async (_, _) => await PollRunsAsync();
         Loaded += (_, _) => { if (App.Settings.TrayOnClose) EnsureTray(); }; // the icon (and its list of recent games) is there while the window is open too
         StartDownloadWatch();
-        GameUpdates.Changed += UpdateButtons;
-        Closed += (_, _) => GameUpdates.Changed -= UpdateButtons;
+        GameUpdates.Changed += OnUpdatesChanged;
+        Closed += (_, _) => GameUpdates.Changed -= OnUpdatesChanged;
     }
 
     // ---- Look ------------------------------------------------------------------------------------------------------------
@@ -490,6 +490,7 @@ public partial class DesktopWindow : Window
             return;
         }
         card.EnsureCoverLoaded();
+        card.EnsureWideLoaded();
         DetailsContent.DataContext = card;
         DetailsContent.Visibility = Visibility.Visible;
         DetailsEmpty.Visibility = Visibility.Collapsed;
@@ -512,6 +513,13 @@ public partial class DesktopWindow : Window
         if (!string.IsNullOrWhiteSpace(details.Description)) InfoDescription.Text = details.Description;
         if (details.PlaytimeMinutes is { } minutes && minutes > 0 && card.TimeText.Length == 0)
             InfoTime.Text = minutes < 60 ? $"{minutes} min" : $"{minutes / 60.0:0.#} h";
+    }
+
+    /// <summary>A game got (or lost) a pending update: the rows, the banner of the details and the Update button follow.</summary>
+    private void OnUpdatesChanged()
+    {
+        foreach (var card in _installed.Values) card.RefreshUpdate();
+        UpdateButtons();
     }
 
     private void UpdateButtons()

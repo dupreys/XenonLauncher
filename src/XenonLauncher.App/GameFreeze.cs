@@ -118,23 +118,50 @@ internal static class GameFreeze
         }
     }
 
-    public static void Suspend(string folder)
+    /// <summary>
+    /// Freezes the game's processes. Returns false when the process that holds the game's window could not be frozen: the others, already
+    /// frozen by this call, are then unfrozen again, so the game is never left half-frozen (it stays running, only muted).
+    /// </summary>
+    public static bool Suspend(string folder)
     {
         var targets = Targets(folder);
         XboxMode.Note("Processos pausados: " + string.Join(", ", targets.Select(p => $"{p.ProcessName}({p.Id})")));
+        var done = new List<int>();
+        var windowFailed = false;
         foreach (var p in targets)
         {
             try
             {
                 if (Frozen.ContainsKey(p.Id) || Suspended.Contains(p.Id)) continue;
-                if (TryFreeze(p.Id, out var state)) { Frozen[p.Id] = state; continue; }
+                var hasWindow = false;
+                try { hasWindow = p.MainWindowHandle != IntPtr.Zero; } catch (Exception) { }
+                if (TryFreeze(p.Id, out var state)) { Frozen[p.Id] = state; done.Add(p.Id); continue; }
                 var handle = OpenProcess(SuspendResume, false, p.Id);
-                if (handle == IntPtr.Zero) continue;
-                try { if (NtSuspendProcess(handle) >= 0) Suspended.Add(p.Id); } finally { CloseHandle(handle); }
+                if (handle != IntPtr.Zero)
+                {
+                    try { if (NtSuspendProcess(handle) >= 0) { Suspended.Add(p.Id); done.Add(p.Id); continue; } } finally { CloseHandle(handle); }
+                }
+                if (hasWindow) windowFailed = true;
             }
             catch (Exception) { /* a process that just ended */ }
-            finally { p.Dispose(); }
         }
+        foreach (var p in targets) p.Dispose();
+        if (!windowFailed) return true;
+
+        XboxMode.Note("Pausa: o processo da janela não congelou; descongelando o resto.");
+        foreach (var pid in done)
+        {
+            try
+            {
+                if (Frozen.Remove(pid, out var state)) { state.Dispose(); continue; }
+                if (!Suspended.Remove(pid)) continue;
+                var handle = OpenProcess(SuspendResume, false, pid);
+                if (handle == IntPtr.Zero) continue;
+                try { NtResumeProcess(handle); } finally { CloseHandle(handle); }
+            }
+            catch (Exception) { }
+        }
+        return false;
     }
 
     /// <summary>

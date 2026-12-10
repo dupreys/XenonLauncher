@@ -3,6 +3,9 @@ using System.Windows.Threading;
 
 namespace XenonLauncher.App;
 
+/// <summary>The whole state of the controller at one reading, with the sticks (-1..1, up and right are positive).</summary>
+public readonly record struct PadSnapshot(float LX, float LY, float RX, float RY, bool A, bool B, bool X, bool Y, bool Start, bool Select, bool LeftShoulder, bool RightShoulder, bool LeftTrigger, bool RightTrigger, bool R3);
+
 public enum GamepadButton { Up, Down, Left, Right, A, B, Y, X, Start, Select, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger }
 
 /// <summary>
@@ -35,8 +38,25 @@ public sealed class Gamepad : IDisposable
 
     public event Action<GamepadButton>? ButtonPressed;
 
+    /// <summary>Every reading (about 33 times a second), for the controller-as-mouse mode.</summary>
+    public event Action<PadSnapshot>? Polled;
+
+    /// <summary>Select + right stick click went down together.</summary>
+    public event Action? MouseComboPressed;
+
+    /// <summary>When false the left stick no longer acts as the D-pad (the mouse mode uses it to move the cursor).</summary>
+    public bool StickAsDpad { get; set; } = true;
+
+    private bool _mouseComboDown, _guideDown;
+
+    /// <summary>True: the Xbox (Guide) button opens the in-game menu (raises <see cref="ComboHeld"/> at once) and Select + Start no longer does.</summary>
+    public bool GuideShortcut { get; set; }
+
     /// <summary>Any controller button went down (used only to tell whether input reaches us while a game is in front).</summary>
     public event Action? Activity;
+
+    /// <summary>Environment.TickCount64 of the last moment a button, direction or trigger was down (0: never).</summary>
+    public long LastActivityTick { get; private set; }
 
     private bool _anyDown;
     private int _missed;
@@ -62,7 +82,8 @@ public sealed class Gamepad : IDisposable
     /// <summary>One reading of a controller, whatever API it came from.</summary>
     private struct Pad
     {
-        public bool Up, Down, Left, Right, A, B, X, Y, Start, Select, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger;
+        public bool Up, Down, Left, Right, A, B, X, Y, Start, Select, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, R3, Guide;
+        public float LX, LY, RX, RY;
     }
 
     private void Poll()
@@ -97,6 +118,7 @@ public sealed class Gamepad : IDisposable
         }
 
         var any = pad.A || pad.B || pad.X || pad.Y || pad.Start || pad.Select || pad.LeftShoulder || pad.RightShoulder || pad.Up || pad.Down || pad.Left || pad.Right;
+        if (any || pad.LeftTrigger || pad.RightTrigger) LastActivityTick = Environment.TickCount64; // held counts too (the idle sleep reads it)
         if (any && !_anyDown) Activity?.Invoke();
         _anyDown = any;
 
@@ -114,7 +136,13 @@ public sealed class Gamepad : IDisposable
         Update(GamepadButton.RightTrigger, pad.RightTrigger, repeat: false);
         Update(GamepadButton.Start, pad.Start, repeat: false);
         Update(GamepadButton.Select, pad.Select, repeat: false);
-        UpdateCombo(pad.Select && pad.Start);
+        UpdateCombo(!GuideShortcut && pad.Select && pad.Start);
+        if (GuideShortcut && pad.Guide && !_guideDown) ComboHeld?.Invoke();
+        _guideDown = pad.Guide;
+        var mouseCombo = pad.Select && pad.R3;
+        if (mouseCombo && !_mouseComboDown) MouseComboPressed?.Invoke();
+        _mouseComboDown = mouseCombo;
+        Polled?.Invoke(new PadSnapshot(pad.LX, pad.LY, pad.RX, pad.RY, pad.A, pad.B, pad.X, pad.Y, pad.Start, pad.Select, pad.LeftShoulder, pad.RightShoulder, pad.LeftTrigger, pad.RightTrigger, pad.R3));
         UpdateMenuCombo(pad.Select && pad.B);
     }
 
@@ -133,24 +161,28 @@ public sealed class Gamepad : IDisposable
             // and the others are looked at about once a second.
             if (_xinputSlot >= 0)
             {
-                connected = XInputGetState((uint)_xinputSlot, out state) == 0;
+                connected = GetState((uint)_xinputSlot, out state) == 0;
                 if (!connected) _xinputSlot = -1;
             }
             if (!connected && --_xinputScan <= 0)
             {
                 _xinputScan = 33;
                 for (uint i = 0; i < 4 && !connected; i++)
-                    if (XInputGetState(i, out state) == 0) { connected = true; _xinputSlot = (int)i; }
+                    if (GetState(i, out state) == 0) { connected = true; _xinputSlot = (int)i; }
             }
         }
         catch (DllNotFoundException) { _xinputMissing = true; return false; } // XInput unavailable: joystick API only
         if (!connected) return false;
 
         var g = state.Gamepad;
-        pad.Up = (g.Buttons & DPadUp) != 0 || g.ThumbLY > StickDeadzone;
-        pad.Down = (g.Buttons & DPadDown) != 0 || g.ThumbLY < -StickDeadzone;
-        pad.Left = (g.Buttons & DPadLeft) != 0 || g.ThumbLX < -StickDeadzone;
-        pad.Right = (g.Buttons & DPadRight) != 0 || g.ThumbLX > StickDeadzone;
+        var stick = StickAsDpad;
+        pad.Up = (g.Buttons & DPadUp) != 0 || (stick && g.ThumbLY > StickDeadzone);
+        pad.Down = (g.Buttons & DPadDown) != 0 || (stick && g.ThumbLY < -StickDeadzone);
+        pad.Left = (g.Buttons & DPadLeft) != 0 || (stick && g.ThumbLX < -StickDeadzone);
+        pad.Right = (g.Buttons & DPadRight) != 0 || (stick && g.ThumbLX > StickDeadzone);
+        pad.LX = g.ThumbLX / 32767f; pad.LY = g.ThumbLY / 32767f; pad.RX = g.ThumbRX / 32767f; pad.RY = g.ThumbRY / 32767f;
+        pad.R3 = (g.Buttons & 0x0080) != 0;
+        pad.Guide = (g.Buttons & 0x0400) != 0;
         pad.A = (g.Buttons & ABtn) != 0;
         pad.B = (g.Buttons & BBtn) != 0;
         pad.Y = (g.Buttons & YBtn) != 0;
@@ -162,6 +194,19 @@ public sealed class Gamepad : IDisposable
         pad.Start = (g.Buttons & StartBtn) != 0;
         pad.Select = (g.Buttons & SelectBtn) != 0;
         return true;
+    }
+
+    private bool _noExState;
+
+    /// <summary>XInputGetStateEx (ordinal 100) is the only call that also reports the Guide button; plain XInputGetState if it is missing.</summary>
+    private uint GetState(uint slot, out XInputState state)
+    {
+        if (!_noExState)
+        {
+            try { return XInputGetStateEx(slot, out state); }
+            catch (EntryPointNotFoundException) { _noExState = true; }
+        }
+        return XInputGetState(slot, out state);
     }
 
     // ---- DirectInput-style controllers (PlayStation, Switch Pro, generic) via winmm ----------------
@@ -232,7 +277,7 @@ public sealed class Gamepad : IDisposable
         static bool Has(string text, string part) => text.Contains(part, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static Pad Read(JoyInfoEx info, JoyLayout layout)
+    private Pad Read(JoyInfoEx info, JoyLayout layout)
     {
         bool Down(int index) => index >= 0 && (info.Buttons & (1u << index)) != 0;
 
@@ -256,6 +301,9 @@ public sealed class Gamepad : IDisposable
             RightTrigger = Down(map[7]),
             Select = Down(map[8]),
             Start = Down(map[9]),
+            R3 = Down(layout == JoyLayout.Generic ? 9 : 11),
+            LX = (info.X - 32768f) / 32768f, LY = -(info.Y - 32768f) / 32768f,
+            RX = (info.Z - 32768f) / 32768f, RY = -(info.R - 32768f) / 32768f,
         };
 
         // D-pad: the hat switch, in hundredths of a degree (0 = up); values above 36000 mean "centred".
@@ -270,10 +318,13 @@ public sealed class Gamepad : IDisposable
 
         // Left stick: 0..65535 with the middle at 32768. Y grows downwards here.
         const int centre = 32768;
-        pad.Left |= info.X < centre - StickDeadzone;
-        pad.Right |= info.X > centre + StickDeadzone;
-        pad.Up |= info.Y < centre - StickDeadzone;
-        pad.Down |= info.Y > centre + StickDeadzone;
+        if (StickAsDpad)
+        {
+            pad.Left |= info.X < centre - StickDeadzone;
+            pad.Right |= info.X > centre + StickDeadzone;
+            pad.Up |= info.Y < centre - StickDeadzone;
+            pad.Down |= info.Y > centre + StickDeadzone;
+        }
         return pad;
     }
 
@@ -354,6 +405,9 @@ public sealed class Gamepad : IDisposable
 
     [DllImport("xinput1_4.dll")]
     private static extern uint XInputGetState(uint userIndex, out XInputState state);
+
+    [DllImport("xinput1_4.dll", EntryPoint = "#100")]
+    private static extern uint XInputGetStateEx(uint userIndex, out XInputState state);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct JoyInfoEx

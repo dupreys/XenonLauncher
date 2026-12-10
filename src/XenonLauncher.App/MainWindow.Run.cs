@@ -28,6 +28,7 @@ public partial class MainWindow
         public bool NoFreeze;    // anti-cheat: only muted
         public bool WasFront;    // the game had the screen at least once
         public DateTime ResumedAt = DateTime.MinValue;
+        public bool Refreezing;  // after the PC woke: thawed for a few seconds so the sound stack can settle, then frozen again
     }
 
     private readonly Dictionary<string, GameRun> _runs = new();
@@ -131,7 +132,7 @@ public partial class MainWindow
             XboxMode.Note("Pausa: som cortado.");
             if (GameFreeze.IsBlocked(folder) || noSuspend) { run.NoFreeze = true; return; }
             run.CommitBytes = GameFreeze.CommitOf(folder);
-            GameFreeze.Suspend(folder);
+            if (!GameFreeze.Suspend(folder)) { run.NoFreeze = true; return; } // the window's process would not freeze: nothing stays half-frozen
             XboxMode.Note("Pausa: processos congelados.");
             GameFreeze.Trim(folder);
             XboxMode.Note("Pausa: memória liberada.");
@@ -147,6 +148,7 @@ public partial class MainWindow
     private async Task ResumeRunAsync(GameRun run, bool toFront)
     {
         var folder = run.Folder;
+        for (var i = 0; run.Refreezing && i < 60; i++) await Task.Delay(150); // the wake-up thaw is under way: wait for it to end
         XboxMode.Note($"Continuando {run.Card.Name}…");
         run.Suspended = false;
         run.ResumedAt = DateTime.UtcNow;
@@ -225,27 +227,47 @@ public partial class MainWindow
     private async Task ForceStopAsync(GameRun run)
     {
         if (run.Stopping) return;
+        var wasSuspended = run.Suspended;
         if (run.Suspended) await ResumeRunAsync(run, toFront: false); // its mute must not outlive it
         run.Stopping = true;
         UpdatePlayButton();
         var folder = run.Folder;
         if (run.IsApp) await Task.Run(() => CloseApp(run, force: true)); else
         await Task.Run(() => KillAll(folder));
+        if (!run.IsApp && await Task.Run(() => StillRunning(folder)))
+        {
+            // Windows did not let the launcher close it: the game stays where it was (in Quick Resume if it was paused there)
+            run.Stopping = false;
+            if (wasSuspended) await SuspendRunAsync(run, announce: false);
+            UpdatePlayButton();
+            Say($"O Windows não deixou fechar {run.Card.Name}. Ele continua em Jogos abertos.");
+            return;
+        }
         _runs.Remove(run.Card.Key);
         UpdateTopmost(raise: false);
         UpdatePlayButton();
         Say($"{run.Card.Name} foi fechado à força.");
     }
 
-    private async Task StopGameAsync(GameRun run)
+    private static bool StillRunning(string folder)
     {
-        if (run.Stopping) return;
+        var left = FindProcesses(folder);
+        var any = left.Count > 0;
+        foreach (var p in left) p.Dispose();
+        return any;
+    }
+
+    /// <summary>Closes the game politely (then by force after 3 s). Returns false when it is still there (Windows would not close it); a game that was paused goes back to Quick Resume.</summary>
+    private async Task<bool> StopGameAsync(GameRun run)
+    {
+        if (run.Stopping) return false;
+        var wasSuspended = run.Suspended;
         if (run.Suspended) await ResumeRunAsync(run, toFront: false); // a frozen game cannot answer a polite close
         run.Stopping = true;
         UpdatePlayButton();
         try
         {
-            if (run.IsApp) { await Task.Run(() => CloseApp(run)); run.Stopping = false; UpdatePlayButton(); return; }
+            if (run.IsApp) { await Task.Run(() => CloseApp(run)); run.Stopping = false; UpdatePlayButton(); return true; }
             await Task.Run(() =>
             {
                 var processes = FindProcesses(run.Folder);
@@ -253,10 +275,19 @@ public partial class MainWindow
                 foreach (var p in processes) { try { if (!p.WaitForExit(3000)) p.Kill(entireProcessTree: true); } catch { } }
                 foreach (var p in processes) p.Dispose();
             });
+            if (await Task.Run(() => StillRunning(run.Folder)))
+            {
+                run.Stopping = false;
+                if (wasSuspended) await SuspendRunAsync(run, announce: false);
+                UpdatePlayButton();
+                Say($"O Windows não deixou fechar {run.Card.Name}. Ele continua em Jogos abertos.");
+                return false;
+            }
         }
         catch { Say($"Não consegui fechar {run.Card.Name}."); }
         run.Stopping = false;
         UpdatePlayButton();
+        return true;
     }
 
     // ---- Finding the game's processes ---------------------------------------------------------------------------------

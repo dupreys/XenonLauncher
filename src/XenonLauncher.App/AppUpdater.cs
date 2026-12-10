@@ -34,6 +34,36 @@ internal static class AppUpdater
 
     private static string Folder => Path.Combine(SettingsStore.DefaultDirectory, "update");
 
+    /// <summary>
+    /// At start-up: removes the installers an earlier update left behind (about 110 MB each). A file whose name carries a version equal or older
+    /// than the running one is useless; one without a version goes when it is more than 3 days old. A newer installer (downloaded, not yet
+    /// installed) stays.
+    /// </summary>
+    public static void CleanOldInstallers()
+    {
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (!Directory.Exists(Folder)) return;
+                foreach (var file in Directory.EnumerateFiles(Folder))
+                {
+                    try
+                    {
+                        var match = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(file), @"\d+\.\d+(\.\d+)?");
+                        var old = match.Success && Version.TryParse(match.Value, out var version)
+                            ? version <= new Version(Current.Major, Current.Minor, Math.Max(Current.Build, 0))
+                            : DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromDays(3);
+                        if (old) File.Delete(file);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* in use: next time */ }
+                }
+                if (!Directory.EnumerateFileSystemEntries(Folder).Any()) Directory.Delete(Folder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        });
+    }
+
     /// <summary>Checks GitHub. <paramref name="force"/> ignores the daily limit and the "Verificar atualizações" setting (the Verificar agora button).</summary>
     public static async Task<UpdateInfo?> CheckAsync(bool force)
     {

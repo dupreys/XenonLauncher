@@ -84,6 +84,7 @@
                 <ToggleButton x:Name="NavSearch" Style="{StaticResource NavIcon}" Click="OnNavClick" Tag="Search" AutomationProperties.Name="Pesquisar"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoSearch}"/><TextBlock Text="Pesquisar" Style="{StaticResource DockLabel}"/></StackPanel></ToggleButton>
                 <ToggleButton x:Name="NavStore" Style="{StaticResource NavIcon}" Click="OnNavClick" Tag="Store" AutomationProperties.Name="Loja"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoStore}"/><TextBlock Text="Loja" Style="{StaticResource DockLabel}"/></StackPanel></ToggleButton>
                 <ToggleButton x:Name="NavFriends" Style="{StaticResource NavIcon}" Click="OnNavClick" Tag="Friends" AutomationProperties.Name="Amigos"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoFriends}"/><TextBlock Text="Amigos" Style="{StaticResource DockLabel}"/></StackPanel></ToggleButton>
+                <ToggleButton x:Name="NavAch" Style="{StaticResource NavIcon}" Click="OnNavClick" Tag="Achievements" AutomationProperties.Name="Conquistas"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoTrophy}"/><TextBlock Text="Conquistas" Style="{StaticResource DockLabel}"/></StackPanel></ToggleButton>
                         </StackPanel>
         </Border>
 
@@ -297,6 +298,18 @@
             </ScrollViewer>
         </Grid>
 
+        <!-- ================= Conquistas (progress of the games) ================= -->
+        <Grid x:Name="AchPage" Grid.Row="1" Visibility="Collapsed" Margin="80,0,80,176">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="Conquistas" FontSize="54" FontWeight="Bold" Foreground="{StaticResource Text}" Margin="2,0,0,12"/>
+            <ScrollViewer x:Name="AchScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-40,0,-80,-16">
+                <StackPanel x:Name="AchContent" Margin="40,16,80,136"/>
+            </ScrollViewer>
+        </Grid>
+
         <!-- ================= Game page (A on a game) ================= -->
         <Grid x:Name="DetailsPage" Grid.RowSpan="2" Visibility="Collapsed" Panel.ZIndex="20" Background="{StaticResource Bg}">
             <Image x:Name="DetailBg" Stretch="UniformToFill" HorizontalAlignment="Right" RenderOptions.BitmapScalingMode="Linear"/>
@@ -413,9 +426,6 @@
                             <Button x:Name="GpMenuLogo" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpLogo">
                                 <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoPencil}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuLogoText" Text="Alterar logo" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
                             </Button>
-                            <Button x:Name="GpMenuAch" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpAch">
-                                <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoStar}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuAchText" Text="Conquistas" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
-                            </Button>
                             <Button x:Name="GpMenuReset" Style="{StaticResource ToolButton}" Height="72" Margin="0,0,0,12" Click="OnGpReset">
                                 <Grid Width="360"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoUndo}" Width="26" Height="26" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuResetText" Text="Restaurar arte original" FontSize="22" Margin="10,0,0,0"/></StackPanel></Grid>
                             </Button>
@@ -459,19 +469,6 @@
                                     <TextBlock x:Name="GpArtStatus" FontSize="20" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap" Margin="0,0,0,14"/>
                                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-6,0">
                                         <WrapPanel x:Name="GpArtResults" Margin="6,4,0,30"/>
-                                    </ScrollViewer>
-                                </Grid>
-
-                                <Grid x:Name="GpAchPanel" Visibility="Collapsed">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="*"/>
-                                    </Grid.RowDefinitions>
-                                    <TextBlock x:Name="GpAchSummary" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                    <ProgressBar x:Name="GpAchBar" Grid.Row="1" Style="{StaticResource SlimBar}" Margin="0,10,0,16" Visibility="Collapsed"/>
-                                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-6,0">
-                                        <StackPanel x:Name="GpAchList" Margin="6,4,6,30"/>
                                     </ScrollViewer>
                                 </Grid>
                             </Grid>
