@@ -88,9 +88,53 @@ public partial class MainWindow
 
     // ---- Sleep: the games are paused before the PC goes to sleep --------------------------------------------------------------------
 
+    /// <summary>
+    /// Sleeps the PC from any menu. First the menu over the game closes (it used to stay open: the button that woke the PC pressed "Dormir" again),
+    /// the open game is paused and the launcher waits on the Home, where the paused games are in the "Jogos abertos" line.
+    /// </summary>
+    private DateTime _lastWake;
+
+    private async Task SleepPcAsync()
+    {
+        try
+        {
+            var overlay = _igOverlay;
+            _igOverlay = null;
+            overlay?.Close();
+            InGamePanel.Visibility = Visibility.Collapsed;
+            foreach (var run in _runs.Values.Where(r => !r.IsApp && r.Running && !r.Suspended && !r.Stopping && !App.Settings.NoSuspend.Contains(r.Card.Key)).ToList())
+                await SuspendRunAsync(run, announce: false);
+            BringLauncherToFront(attachInput: false);
+            ShowPage("Home");
+            await Task.Delay(700); // lets the menu disappear and the pause finish
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { XboxMode.Log("Preparar o sono falhou: " + ex.Message); }
+        _ = Task.Run(() => SetSuspendState(false, false, false)); // never on the interface thread: OnPowerMode needs it while the PC goes to sleep
+    }
+
     private void OnPowerMode(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
-        if (e.Mode == Microsoft.Win32.PowerModes.Resume) { _ = Dispatcher.BeginInvoke(new Action(() => _ = ThawForAudioAsync())); return; }
+        if (e.Mode == Microsoft.Win32.PowerModes.Resume)
+        {
+            // waking up always lands on the Home of the launcher; the games that were open wait there, paused
+            _lastWake = DateTime.UtcNow;
+            XboxMode.Note("O PC acordou.");
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    var menu = _igOverlay;
+                    _igOverlay = null;
+                    menu?.Close();
+                    CloseInGameMenu(resume: false);
+                    BringLauncherToFront(attachInput: false);
+                    ShowPage("Home");
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                _ = ThawForAudioAsync();
+            }));
+            return;
+        }
         if (e.Mode != Microsoft.Win32.PowerModes.Suspend || !App.Settings.SleepFreeze) return;
         List<GameRun> todo = new();
         try { Dispatcher.Invoke(() => todo = _runs.Values.Where(r => !r.IsApp && !r.Suspended && !r.Stopping && r.Running && !App.Settings.NoSuspend.Contains(r.Card.Key)).ToList(), System.Windows.Threading.DispatcherPriority.Send, CancellationToken.None, TimeSpan.FromSeconds(3)); } // a timeout so the sleep never waits for a busy interface thread

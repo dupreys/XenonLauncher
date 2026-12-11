@@ -60,6 +60,7 @@ public partial class MainWindow
         UpdatePlayButton();
         UpdateDetailFav();
         BuildInfo(card, null);
+        _ = EnsureAchCountAsync(card);
         BuildGallery(card, null);
         GalleryScroll.ScrollToHorizontalOffset(0);
 
@@ -99,6 +100,7 @@ public partial class MainWindow
     private void OnDetailCardChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (sender is GameCard c && e.PropertyName == nameof(GameCard.Logo)) UpdateDetailLogo(c);
+        if (sender is GameCard a && e.PropertyName == nameof(GameCard.AchCard)) BuildInfo(a, _infoDetails);
         if (sender is GameCard card && !_detailBgChosen && e.PropertyName is nameof(GameCard.Wide) or nameof(GameCard.Cover))
             DetailBg.Source = card.Wide ?? card.Cover;
     }
@@ -123,15 +125,23 @@ public partial class MainWindow
         }
         BuildInfo(card, details);
 
-        var shots = await _library.ShotsAsync(card.Game);
+        var shotsTask = _library.ShotsAsync(card.Game);
+        var trailerTask = _library.TrailerAsync(card.Game);
+        var shots = await shotsTask;
         if (version != _detailVersion) return;
         if (shots.Count > 0) BuildGallery(card, shots);
+        var trailer = await trailerTask;
+        if (version != _detailVersion) return;
+        if (trailer is not null) GalleryRow.Children.Insert(0, MakeTrailerTile(trailer)); // right before the first screenshot
     }
 
     // ---- Info card ------------------------------------------------------------------------------------------
 
+    private GameDetails? _infoDetails;
+
     private void BuildInfo(GameCard card, GameDetails? details)
     {
+        _infoDetails = details;
         DInfo.Children.Clear();
         void Line(string label, string? value)
         {
@@ -145,6 +155,7 @@ public partial class MainWindow
         if (minutes > 0) Line("Tempo de jogo", minutes < 60 ? $"{minutes} min" : $"{minutes / 60.0:0.#} h");
         if (card.Game.SizeOnDisk > 0) Line("Espaço no disco", Size(card.Game.SizeOnDisk));
         Line("Lançamento", details?.ReleaseDate);
+        Line("Conquistas", card.AchCard);
         if (details?.PlayersNow is { } now && now > 0) Line("Jogando agora na Steam", now.ToString("N0", CultureInfo.CurrentCulture));
         Translator.Refresh(DInfo);
     }
@@ -157,6 +168,7 @@ public partial class MainWindow
 
     private void BuildGallery(GameCard card, IReadOnlyList<ArtImage>? shots)
     {
+        StopTrailerPreviews();
         GalleryRow.Children.Clear();
         if (shots is { Count: > 0 })
         {

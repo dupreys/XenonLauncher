@@ -203,8 +203,23 @@ public sealed class GameCard : INotifyPropertyChanged
     /// <summary>"12/50 conquistas" (empty until it is known), shown in the Conquistas list.</summary>
     public string AchText => _achText;
 
+    private string _achCard = "";
+
+    /// <summary>"12 de 50 (24%)", "N/D" (the game has no achievements or the store has none to read) or empty while it is being read.</summary>
+    public string AchCard => _achCard;
+
+    /// <summary>The game has no achievement list to read (GOG, added by hand...).</summary>
+    public void SetAchievementsUnavailable(string text = "N/D")
+    {
+        if (_achCard == text) return;
+        _achCard = text;
+        Raise(nameof(AchCard));
+    }
+
     public void SetAchievements(int unlocked, int total)
     {
+        var card = total > 0 ? $"{unlocked} de {total}" + (unlocked > 0 ? $" ({unlocked * 100 / total}%)" : "") : "N/D";
+        if (card != _achCard) { _achCard = card; Raise(nameof(AchCard)); }
         var text = XenonLauncher.Core.AppTexts.T(total > 0 ? $"{unlocked}/{total} conquistas" : "Sem conquistas");
         if (text == _achText) return;
         _achText = text;

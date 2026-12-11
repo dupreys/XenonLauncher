@@ -81,11 +81,9 @@ public sealed class AppSettings
     /// <summary>False (default): the mouse cursor is hidden and the launcher ignores the mouse; only controller and keyboard work.</summary>
     public bool MouseEnabled { get; set; }
 
-    /// <summary>XenonLauncher: true hides the mouse cursor and ignores the mouse (controller and keyboard only). Default: the mouse works.</summary>
-    public bool MouseLocked { get; set; }
 
-    /// <summary>"Preto OLED": every dark tone of the interface becomes neutral black/grey instead of navy blue.</summary>
-    public bool OledBlack { get; set; }
+    /// <summary>Highlight colour of the interface: "Blue" (default), "Green", "Purple", "Pink", "Orange", "Red", "Yellow" or "White".</summary>
+    public string AccentColor { get; set; } = "Blue";
     public double UiVolume { get; set; } = 0.5;
 
     /// <summary>Size of the full-screen interface in percent, 100 to 200 (200 is the size the screens were drawn for: good on a TV; 100 fits a small monitor).</summary>
@@ -93,6 +91,9 @@ public sealed class AppSettings
 
     /// <summary>Select + Start held while a game is open shows the launcher's menu over it.</summary>
     public bool InGameMenu { get; set; } = true;
+
+    /// <summary>Layout of the desktop mode's library: "Details" (list + details pane), "Hero" (big panel + grid of covers) or "Steam" (narrow list + wide details).</summary>
+    public string DesktopStyle { get; set; } = "Details";
 
     /// <summary>What opens the menu over the game: "SelectStart" (held for a second) or "Guide" (the Xbox button, pressed).</summary>
     public string InGameMenuShortcut { get; set; } = "SelectStart";
@@ -280,6 +281,8 @@ public sealed class AppSettings
         if (AchievementPopupPos is not ("bottom" or "top" or "bottom-left" or "bottom-right" or "top-left" or "top-right")) AchievementPopupPos = "bottom";
         if (!IdleSleepChoices.Contains(IdleSleepBattery)) IdleSleepBattery = 15;
         if (!IdleSleepChoices.Contains(IdleSleepPlugged)) IdleSleepPlugged = 0;
+        if (AccentColor is not ("Blue" or "Green" or "Purple" or "Pink" or "Orange" or "Red" or "Yellow" or "White")) AccentColor = "Blue";
+        if (DesktopStyle is not ("Details" or "Hero" or "Steam")) DesktopStyle = "Details";
         if (InGameMenuShortcut is not ("SelectStart" or "Guide")) InGameMenuShortcut = "SelectStart";
         QuickResumeReserveGb = Math.Clamp(QuickResumeReserveGb, 2, 32);
         if (QuickResumePlace is not ("Strip" or "Row")) QuickResumePlace = "Strip";

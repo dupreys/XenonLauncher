@@ -71,6 +71,17 @@ internal sealed class LibraryService
         catch (Exception) { return Array.Empty<ArtImage>(); }
     }
 
+    /// <summary>The trailer of the Steam store page of the game, when it has one.</summary>
+    public async Task<GameTrailer?> TrailerAsync(Game game)
+    {
+        try
+        {
+            var id = game.Source == SteamProvider.ProviderName ? game.Id : await SteamStoreSearch.FindAppIdAsync(Http, game.OriginalName ?? game.Name);
+            return id is null ? null : await SteamTrailers.FetchAsync(Http, id);
+        }
+        catch (Exception) { return null; }
+    }
+
     // ---- Games of the accounts that are not installed ------------------------------------------------
 
     private IReadOnlyList<OwnedGame>? _owned;

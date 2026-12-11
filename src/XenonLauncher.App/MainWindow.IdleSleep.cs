@@ -104,7 +104,7 @@ public partial class MainWindow
         CloseIdleNotice();
         _idleRestartedAt = Environment.TickCount64;
         XboxMode.Note("Sono por inatividade: nada foi apertado; dormindo.");
-        _ = Task.Run(() => SetSuspendState(false, false, false)); // OnPowerMode pauses the open games on the way
+        _ = SleepPcAsync(); // the games are paused first and the launcher waits on the Home
     }
 
     private void CancelIdleNotice(string why)

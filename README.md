@@ -27,6 +27,20 @@ Launcher de jogos para Windows em **tela cheia, feito para o controle**. Reúne 
 - **Português, English e Español**, e a interface se ajusta sozinha a qualquer tela, de um notebook a uma TV 4K.
 - **Modo Xbox (opcional):** o XenonLauncher pode ser a tela inicial da *Experiência de tela cheia* do Windows 11.
 
+## Novidades da v1.0.5
+
+- **Cor de destaque** nas Configurações (Azul, Verde, Roxo, Rosa, Laranja, Vermelho, Amarelo e Branco), aplicada a todo o launcher.
+- **Notas de versão em janela própria**, abertas pelas Configurações ou ao atualizar.
+- **Modo desktop com três estilos de biblioteca:** Clássico (só a capa), **Vitrine** e **Steam** (wallpaper com a capa e o nome por cima, mantendo a proporção da arte mesmo maximizado).
+- **Estatísticas redesenhadas**, mais simples e diretas: semana, mais jogados, dias e horários. Ocupam a tela inteira no modo tela cheia.
+- **Conquistas** em todos os estilos e na página do jogo ("12 de 50 (24%)" ou "N/D"), e **trailer da Steam** ao lado das capturas de tela, no tela cheia.
+- **Modo mouse pelo controle (Select + R3):** ponteiro visível no centro da tela, funciona em qualquer aplicativo e some quando o mouse real volta a ser usado.
+- **Dormir o PC** corrigido: ao acordar o launcher volta para a Home e os jogos pausados seguem no Quick Resume.
+- **SteamGridDB** com busca de nomes mais tolerante (jogos adicionados à mão, como Forza Horizon 6, agora acham as capas).
+- **Som de conquista** como nos consoles, sons de navegação sem picotes e troca de abas (LT/RT) sem travar.
+- **Desempenho:** uma única leitura da lista de processos para todos os jogos abertos, checagem mais espaçada com o launcher pausado, menos alocações e menos trabalho em segundo plano nos dois modos.
+- O botão OLED foi removido.
+
 ## Controles
 
 | Controle | Ação |

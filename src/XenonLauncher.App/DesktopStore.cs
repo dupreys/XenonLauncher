@@ -33,6 +33,7 @@ public partial class DesktopWindow
         DetailsCard.Visibility = Visibility.Visible;
         SearchBox.IsEnabled = true;
         SearchHint.Text = "Pesquisar jogos";
+        SyncLayout();
     }
 
     private void ShowPage()
@@ -40,6 +41,7 @@ public partial class DesktopWindow
         ListCard.Visibility = Visibility.Collapsed;
         DetailsCard.Visibility = Visibility.Collapsed;
         PageCard.Visibility = Visibility.Visible;
+        SyncLayout();
         var ach = _nav == "Achievements";
         SearchBox.IsEnabled = ach; // only the achievements page has a list to search
         SearchHint.Text = "Pesquisar jogos";

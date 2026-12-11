@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -37,7 +37,7 @@ public partial class DesktopWindow : Window
     private readonly Dictionary<string, GameCard> _missing = new();
     private readonly Dictionary<string, Run> _runs = new();
     internal bool HasRunningGames => _runs.Count > 0;
-    private readonly DispatcherTimer _runTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly DispatcherTimer _runTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private bool _light;
     private bool _mica;
     private bool _refreshing;
@@ -88,6 +88,7 @@ public partial class DesktopWindow : Window
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        ApplyLayoutStyle();
         BuildNav();
         UpdateHeaders();
         ShowDetails(null);
@@ -114,6 +115,8 @@ public partial class DesktopWindow : Window
         ("All", "", "Todos os jogos"),
         ("Favorites", "", "Favoritos"),
         ("Recent", "", "Jogados recentemente"),
+        ("Updates", "\uE898", "Com atualização"),
+        ("Open", "\uE768", "Abertos"),
         ("-", "", "Lojas"),
         ("Steam", "", "Steam"),
         ("Epic", "", "Epic Games"),
@@ -158,6 +161,13 @@ public partial class DesktopWindow : Window
             row.Children.Add(count);
             NavList.Items.Add(new ListBoxItem { Content = row, Tag = key });
         }
+        TopNav.Items.Clear();
+        foreach (var item in NavItems.Where(n => n.Key is not ("-" or "Steam" or "Epic" or "GOG")))
+        {
+            var cell = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 10, 0), ToolTip = XenonLauncher.Core.AppTexts.T(item.Label) };
+            cell.Children.Add(new TextBlock { Text = item.Icon, FontFamily = char.IsSurrogate(item.Icon[0]) ? new FontFamily("Segoe UI Emoji") : (FontFamily)FindResource("IconFont"), FontSize = 17, VerticalAlignment = VerticalAlignment.Center });
+            TopNav.Items.Add(new ListBoxItem { Content = cell, Tag = item.Key });
+        }
         SelectNav(_nav);
         _building = false;
     }
@@ -165,14 +175,23 @@ public partial class DesktopWindow : Window
     private void SelectNav(string key)
     {
         foreach (var item in NavList.Items.OfType<ListBoxItem>())
-            if ((string?)item.Tag == key) { NavList.SelectedItem = item; return; }
+            if ((string?)item.Tag == key) { NavList.SelectedItem = item; break; }
+        foreach (var item in TopNav.Items.OfType<ListBoxItem>())
+            if ((string?)item.Tag == key) { TopNav.SelectedItem = item; return; }
+    }
+
+    private void OnTopNavChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_building || TopNav.SelectedItem is not ListBoxItem { Tag: string key } || key == _nav) return;
+        SelectNav(key); // moves the side list too, which does the work
+        if (_nav != key) OnNavChanged(NavList, e);
     }
 
     private void OnNavChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_building || NavList.SelectedItem is not ListBoxItem { Tag: string key }) return;
         _nav = key;
-        AddGameButton.Visibility = key == "Manual" ? Visibility.Visible : Visibility.Collapsed;
+        AddGameButton.Visibility = key == "Manual" ? Visibility.Visible : _layout == "Steam" ? Visibility.Hidden : Visibility.Collapsed; // Steam style keeps the space, so the top menu does not jump
         if (IsPage(key)) { ShowPage(); return; }
         ShowGames();
         ApplyView();
@@ -253,6 +272,8 @@ public partial class DesktopWindow : Window
             "Installed" => _installed.Values,
             "Favorites" => AllCards.Where(c => c.IsFavorite),
             "Recent" => _installed.Values.Where(c => c.LastPlayed is { } p && p.Year > 2000),
+            "Updates" => _installed.Values.Where(c => GameUpdates.Has(c.Game)),
+            "Open" => _installed.Values.Where(c => _runs.ContainsKey(c.Key)),
             "Steam" or "Epic" or "GOG" or "Manual" => AllCards.Where(c => c.Game.Source == _nav),
             _ => AllCards,
         };
@@ -301,6 +322,8 @@ public partial class DesktopWindow : Window
         Set("Installed", _installed.Count);
         Set("Favorites", AllCards.Count(c => c.IsFavorite));
         Set("Recent", _installed.Values.Count(c => c.LastPlayed is { } p && p.Year > 2000));
+        Set("Updates", _installed.Values.Count(c => GameUpdates.Has(c.Game)));
+        Set("Open", _installed.Values.Count(c => _runs.ContainsKey(c.Key)));
         foreach (var store in new[] { "Steam", "Epic", "GOG", "Manual" }) Set(store, AllCards.Count(c => c.Game.Source == store));
     }
 
@@ -335,6 +358,7 @@ public partial class DesktopWindow : Window
         var window = new DesktopSettingsWindow { Owner = this };
         window.ShowDialog();
         if (window.LanguageChanged) { ModeSwitch.Reload(this); return; }
+        ApplyLayoutStyle();
         if (window.LibraryChanged) _ = RefreshAsync();
     }
 
@@ -483,6 +507,8 @@ public partial class DesktopWindow : Window
     {
         _selected = card;
         var version = ++_detailVersion;
+        HeroPanel.DataContext = card;
+        SyncLayout();
         if (card is null)
         {
             DetailsContent.Visibility = Visibility.Collapsed;
@@ -490,6 +516,7 @@ public partial class DesktopWindow : Window
             return;
         }
         card.EnsureCoverLoaded();
+        card.EnsureWideLoaded();
         DetailsContent.DataContext = card;
         DetailsContent.Visibility = Visibility.Visible;
         DetailsEmpty.Visibility = Visibility.Collapsed;
@@ -502,6 +529,7 @@ public partial class DesktopWindow : Window
         InfoGenres.Text = "—";
         InfoDescription.Text = "";
         UpdateButtons();
+        _ = EnsureAchCountAsync(card);
         StatusText.Text = StatusText.Text.Split("   ·")[0] + "   ·   1 selecionado";
 
         var details = await _library.DetailsAsync(card.Game);
@@ -519,6 +547,7 @@ public partial class DesktopWindow : Window
     {
         foreach (var card in _installed.Values) card.RefreshUpdate();
         UpdateButtons();
+        if (_nav == "Updates") ApplyView(); else UpdateCounts();
     }
 
     private void UpdateButtons()
@@ -662,7 +691,7 @@ public partial class DesktopWindow : Window
             var snapshot = _runs.Values.ToList();
             if (snapshot.Count == 0) { _runTimer.Stop(); return; }
             var folders = snapshot.Select(r => r.Folder).Distinct().ToList();
-            var open = await Task.Run(() => folders.ToDictionary(f => f, f => MainWindow.FindProcesses(f).Count > 0));
+            var open = await Task.Run(() => MainWindow.FoldersOpen(folders));
             var closed = false;
             foreach (var run in snapshot)
             {
@@ -684,6 +713,7 @@ public partial class DesktopWindow : Window
                 }
             }
             UpdateButtons();
+            if (_nav == "Open") ApplyView(); else UpdateCounts();
             if (closed)
             {
                 Activate(); // the game closed: back to the launcher

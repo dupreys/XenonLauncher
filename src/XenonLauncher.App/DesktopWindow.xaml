@@ -1,4 +1,4 @@
-<Window x:Class="XenonLauncher.App.DesktopWindow"
+﻿<Window x:Class="XenonLauncher.App.DesktopWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:XenonLauncher.App"
@@ -226,6 +226,62 @@
             <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
         </Style>
+        <DataTemplate x:Key="RowTemplate">
+                                <Grid Height="52" Opacity="{Binding TileOpacity}" Background="Transparent">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="48"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="150"/>
+                                        <ColumnDefinition Width="110"/>
+                                        <ColumnDefinition Width="110"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Width="36" Height="36" local:Round.Radius="6" Background="{DynamicResource DHover}">
+                                        <Image Source="{Binding Thumb}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,8,0">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="420" VerticalAlignment="Center"/>
+                                        <TextBlock Text="&#xE735;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="8,2,0,0" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource DAccent}" Visibility="{Binding FavoriteVisibility}"/>
+                                        <TextBlock Text="&#xE777;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="8,2,0,0" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource DAccent}" ToolTip="{Binding PendingText}" Visibility="{Binding UpdateVisibility}"/>
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Text="{Binding SourceLabel}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center" Margin="8,0"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding TimeText}" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center" Margin="8,0"/>
+                                    <TextBlock Grid.Column="4" Text="{Binding LastPlayedText}" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center" Margin="8,0"/>
+                                </Grid>
+                            </DataTemplate>
+        <!-- Estilo Steam: a narrow list (cover, name, small icons) -->
+        <DataTemplate x:Key="CompactTemplate">
+            <Grid Height="48" Opacity="{Binding TileOpacity}" Background="Transparent">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Grid Width="34" Height="34" local:Round.Radius="6" Background="{DynamicResource DHover}">
+                    <Image Source="{Binding Thumb}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Grid>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,8,0">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="190" VerticalAlignment="Center"/>
+                    <TextBlock Text="&#xE735;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="8,2,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource DAccent}" Visibility="{Binding FavoriteVisibility}"/>
+                    <TextBlock Text="&#xE777;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="8,2,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource DAccent}" ToolTip="{Binding PendingText}" Visibility="{Binding UpdateVisibility}"/>
+                    <TextBlock Text="&#x25CF;" FontSize="10" Margin="8,2,0,0" VerticalAlignment="Center" Foreground="#6FDC8C" Visibility="{Binding OpenVisibility}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+        <!-- Vitrine: covers in a grid -->
+        <DataTemplate x:Key="TileTemplate">
+            <Grid Width="124" Margin="4,4,4,2" Opacity="{Binding TileOpacity}" Background="Transparent">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid Width="116" Height="116" local:Round.Radius="8" Background="{DynamicResource DHover}">
+                    <Image Source="{Binding Thumb}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Width="22" Height="22" CornerRadius="11" Background="#FFFFB35C" Visibility="{Binding UpdateVisibility}" ToolTip="{Binding PendingText}">
+                        <TextBlock Text="&#xE74A;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="#2A1600" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </Grid>
+                <TextBlock Grid.Row="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="13" Margin="2,6,2,0" HorizontalAlignment="Center"/>
+            </Grid>
+        </DataTemplate>
+        <ItemsPanelTemplate x:Key="StackItems"><VirtualizingStackPanel/></ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="WrapItems"><WrapPanel/></ItemsPanelTemplate>
     </ResourceDictionary>
     </Window.Resources>
 
@@ -254,10 +310,17 @@
                 <Button x:Name="AddGameButton" Style="{StaticResource DCmd}" Click="OnAddGameClick" Visibility="Collapsed" ToolTip="Adicionar um jogo escolhendo o .exe">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="Adicionar jogo" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="AddGameText" Text="Adicionar jogo" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
             </StackPanel>
+
+            <!-- Estilo Steam: the navigation moves up here, in line with the search box -->
+            <ListBox x:Name="TopNav" Grid.Column="1" Visibility="Collapsed" Style="{StaticResource DList}" Margin="10,0,10,0" VerticalAlignment="Center" Height="40"
+                     ItemContainerStyle="{StaticResource DNavItem}" SelectionChanged="OnTopNavChanged"
+                     ScrollViewer.HorizontalScrollBarVisibility="Hidden" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False">
+                <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+            </ListBox>
 
             <Border Grid.Column="2" Width="300" Height="36" CornerRadius="6" Background="{DynamicResource DHover}" BorderBrush="{DynamicResource DStroke}" BorderThickness="1" Margin="0,0,12,0">
                 <Grid>
@@ -288,14 +351,59 @@
         </Grid>
 
         <!-- Navigation pane | game list | details pane -->
-        <Grid Grid.Row="1" Margin="0,0,0,0">
+        <Grid x:Name="MainArea" Grid.Row="1" Margin="0,0,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="250"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="400"/>
             </Grid.ColumnDefinitions>
 
-            <ListBox x:Name="NavList" Grid.Column="0" Style="{StaticResource DList}" Margin="8,0,4,8" SelectionChanged="OnNavChanged" ItemContainerStyle="{StaticResource DNavItem}"/>
+            <ListBox x:Name="NavList" Grid.Column="0" Grid.RowSpan="2" Style="{StaticResource DList}" Margin="8,0,4,8" SelectionChanged="OnNavChanged" ItemContainerStyle="{StaticResource DNavItem}"/>
+
+            <!-- Vitrine: the chosen game as a big panel above the grid of games -->
+            <Border x:Name="HeroPanel" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Margin="4,0,12,8" Height="340" VerticalAlignment="Top" CornerRadius="10" Visibility="Collapsed"
+                    Background="{DynamicResource DCard}" BorderBrush="{DynamicResource DStroke}" BorderThickness="1" ClipToBounds="True">
+                <Grid local:Round.Radius="9" ClipToBounds="True">
+                    <Image Source="{Binding Wide}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality">
+                        <Image.OpacityMask>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#FF000000" Offset="0"/>
+                                <GradientStop Color="#99000000" Offset="0.6"/>
+                                <GradientStop Color="#22000000" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Image.OpacityMask>
+                    </Image>
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#99000000" Offset="0"/>
+                                <GradientStop Color="#00000000" Offset="0.7"/>
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="28,0,28,26">
+                        <Border Width="190" Height="190" CornerRadius="12" Background="{DynamicResource DHover}" VerticalAlignment="Bottom">
+                            <Border.Effect><DropShadowEffect BlurRadius="26" ShadowDepth="6" Opacity="0.5"/></Border.Effect>
+                            <Grid local:Round.Radius="11"><Image Source="{Binding Cover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Grid>
+                        </Border>
+                        <StackPanel Margin="26,0,0,0" VerticalAlignment="Bottom" Width="380">
+                            <TextBlock Text="{Binding Name}" FontSize="36" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="90" TextTrimming="CharacterEllipsis"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <TextBlock Text="{Binding SourceLabel}" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center"/>
+                                <Border Margin="12,0,0,0" Padding="10,3" CornerRadius="99" Background="#22FFB35C" BorderBrush="#99FFB35C" BorderThickness="1" Visibility="{Binding UpdateVisibility}">
+                                    <TextBlock Text="{Binding PendingText}" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFC47F"/>
+                                </Border>
+                            </StackPanel>
+                            <Border x:Name="HeroActionsHost" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,32,30">
+                        <StackPanel Margin="0,0,34,0"><TextBlock Text="Tempo de jogo" FontSize="12" Foreground="{DynamicResource DTextSoft}"/><TextBlock Text="{Binding TimeText}" FontSize="22" FontWeight="SemiBold"/></StackPanel>
+                        <StackPanel Margin="0,0,34,0"><TextBlock Text="Último jogo" FontSize="12" Foreground="{DynamicResource DTextSoft}"/><TextBlock Text="{Binding LastPlayedText}" FontSize="22" FontWeight="SemiBold"/></StackPanel>
+                        <StackPanel><TextBlock Text="Conquistas" FontSize="12" Foreground="{DynamicResource DTextSoft}"/><TextBlock Text="{Binding AchCard}" FontSize="22" FontWeight="SemiBold"/></StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
 
             <Border x:Name="ListCard" Grid.Column="1" Margin="4,0,4,0" CornerRadius="8,8,0,0" Background="{DynamicResource DCard}" BorderBrush="{DynamicResource DStroke}" BorderThickness="1,1,1,0">
                 <Grid>
@@ -303,7 +411,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <Grid Grid.Row="0" Margin="8,8,14,4">
+                    <Grid x:Name="ListHeader" Grid.Row="0" Margin="8,8,14,4">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="56"/>
                             <ColumnDefinition Width="*"/>
@@ -316,34 +424,8 @@
                         <Button x:Name="HeadTime" Grid.Column="3" Style="{StaticResource DHeader}" Tag="Time" Click="OnSortHeader" Content="Tempo de jogo"/>
                         <Button x:Name="HeadLast" Grid.Column="4" Style="{StaticResource DHeader}" Tag="Last" Click="OnSortHeader" Content="Último jogo"/>
                     </Grid>
-                    <ListBox x:Name="GameList" Grid.Row="1" Style="{StaticResource DList}" Margin="8,0,6,8" ItemContainerStyle="{StaticResource DRowItem}"
+                    <ListBox x:Name="GameList" Grid.Row="1" Style="{StaticResource DList}" Margin="8,0,6,8" ItemContainerStyle="{StaticResource DRowItem}" ItemTemplate="{StaticResource RowTemplate}"
                              SelectionChanged="OnGameChanged" MouseDoubleClick="OnGameDoubleClick" KeyDown="OnGameKeyDown">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Height="52" Opacity="{Binding TileOpacity}" Background="Transparent">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="48"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="150"/>
-                                        <ColumnDefinition Width="110"/>
-                                        <ColumnDefinition Width="110"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Grid Width="36" Height="36" local:Round.Radius="6" Background="{DynamicResource DHover}">
-                                        <Image Source="{Binding Thumb}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
-                                    </Grid>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,8,0">
-                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="420" VerticalAlignment="Center"/>
-                                        <TextBlock Text="&#xE735;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="8,2,0,0" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource DAccent}" Visibility="{Binding FavoriteVisibility}"/>
-                                        <TextBlock Text="&#xE777;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="8,2,0,0" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource DAccent}" ToolTip="{Binding PendingText}" Visibility="{Binding UpdateVisibility}"/>
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="2" Text="{Binding SourceLabel}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center" Margin="8,0"/>
-                                    <TextBlock Grid.Column="3" Text="{Binding TimeText}" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center" Margin="8,0"/>
-                                    <TextBlock Grid.Column="4" Text="{Binding LastPlayedText}" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center" Margin="8,0"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
                     </ListBox>
                     <TextBlock x:Name="EmptyText" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16"
                                Foreground="{DynamicResource DTextSoft}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420"/>
@@ -357,12 +439,41 @@
                                Foreground="{DynamicResource DTextSoft}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="260"/>
                     <ScrollViewer x:Name="DetailsContent" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" Padding="0">
                         <StackPanel Margin="20,20,20,20">
-                            <!-- the square cover (SteamGridDB), shown whole -->
-                            <Grid Width="300" Height="300" HorizontalAlignment="Center" local:Round.Radius="8" Background="{DynamicResource DHover}">
-                                <Image Source="{Binding Cover}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <!-- Clássico: only the square cover (SteamGridDB), shown whole, as it always was -->
+                            <StackPanel x:Name="ClassicHeader">
+                                <Grid Width="300" Height="300" HorizontalAlignment="Center" local:Round.Radius="8" Background="{DynamicResource DHover}">
+                                    <Image Source="{Binding Cover}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Grid>
+                                <TextBlock Text="{Binding Name}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,16,0,2"/>
+                                <TextBlock Text="{Binding SourceLabel}" Foreground="{DynamicResource DTextSoft}"/>
+                            </StackPanel>
+                            <!-- Steam: the wallpaper (fading into the card) with the square cover over its lower corner, and the name beside the cover -->
+                            <Grid x:Name="HdrGrid" Height="190" Margin="-20,-19,-20,0">
+                                <Grid x:Name="HdrWall" Height="150" VerticalAlignment="Top" Background="{DynamicResource DHover}">
+                                    <Image Source="{Binding Wide}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality">
+                                        <Image.OpacityMask>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#FF000000" Offset="0"/>
+                                                <GradientStop Color="#CC000000" Offset="0.55"/>
+                                                <GradientStop Color="#66000000" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Image.OpacityMask>
+                                    </Image>
+                                    <Rectangle IsHitTestVisible="False"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00000000" Offset="0.45"/><GradientStop Color="#99000000" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+                                </Grid>
+                                <Border x:Name="HdrCover" Width="132" Height="132" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="20,0,0,20" CornerRadius="8"
+                                        Background="{DynamicResource DHover}" BorderBrush="{DynamicResource DStroke}" BorderThickness="1">
+                                    <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.45"/></Border.Effect>
+                                    <Grid local:Round.Radius="7">
+                                        <Image Source="{Binding Cover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    </Grid>
+                                </Border>
+                                <StackPanel x:Name="HdrText" VerticalAlignment="Bottom" Margin="166,0,20,24">
+                                    <TextBlock x:Name="HdrName" Text="{Binding Name}" Foreground="White" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="84" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding SourceLabel}" Foreground="#E0FFFFFF" Margin="0,2,0,0"/>
+                                    <StackPanel.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="1" Opacity="0.8"/></StackPanel.Effect>
+                                </StackPanel>
                             </Grid>
-                            <TextBlock Text="{Binding Name}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,16,0,2"/>
-                            <TextBlock Text="{Binding SourceLabel}" Foreground="{DynamicResource DTextSoft}"/>
                             <!-- a pending update of the game -->
                             <Border Margin="0,16,0,0" Padding="12,9" CornerRadius="6" Visibility="{Binding UpdateVisibility}"
                                     Background="{DynamicResource DHover}" BorderBrush="{DynamicResource DAccent}" BorderThickness="1">
@@ -371,7 +482,8 @@
                                     <TextBlock Text="{Binding PendingText}" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
-                            <StackPanel Margin="0,16,0,0">
+                            <Border x:Name="ActionsHome">
+                            <StackPanel x:Name="ActionsPanel" Margin="0,16,0,0">
                                 <Button x:Name="PlayButton" Style="{StaticResource DAccentButton}" HorizontalAlignment="Stretch" Margin="0" Click="OnPlayClick" Content="Jogar"/>
                                 <WrapPanel Orientation="Horizontal" Margin="0,10,0,0">
 <Button x:Name="UpdateGameButton" Style="{StaticResource DOutlineButton}" Margin="0,0,8,8" Click="OnUpdateGameClick" ToolTip="Atualizar o jogo" Visibility="Collapsed">
@@ -394,23 +506,27 @@
                                 </Button>
                             </WrapPanel>
                             </StackPanel>
-                            <Rectangle Height="1" Fill="{DynamicResource DStroke}" Margin="0,20,0,12"/>
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Text="Tempo de jogo" Foreground="{DynamicResource DTextSoft}" Margin="0,3"/>
-                                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="InfoTime" TextWrapping="Wrap" Margin="0,3"/>
-                                <TextBlock Grid.Row="1" Text="Último jogo" Foreground="{DynamicResource DTextSoft}" Margin="0,3"/>
-                                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="InfoLast" TextWrapping="Wrap" Margin="0,3"/>
-                                <TextBlock Grid.Row="2" Text="Desenvolvedora" Foreground="{DynamicResource DTextSoft}" Margin="0,3"/>
-                                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="InfoDeveloper" TextWrapping="Wrap" Margin="0,3"/>
-                                <TextBlock Grid.Row="3" Text="Lançamento" Foreground="{DynamicResource DTextSoft}" Margin="0,3"/>
-                                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="InfoRelease" TextWrapping="Wrap" Margin="0,3"/>
-                                <TextBlock Grid.Row="4" Text="Gêneros" Foreground="{DynamicResource DTextSoft}" Margin="0,3"/>
-                                <TextBlock Grid.Row="4" Grid.Column="1" x:Name="InfoGenres" TextWrapping="Wrap" Margin="0,3"/>
-                            </Grid>
+                            </Border>
+                            <UniformGrid x:Name="StatsGrid" Columns="2" Margin="0,20,-8,0">
+                                <Border Background="{DynamicResource DHover}" CornerRadius="8" Padding="12,9" Margin="0,0,8,8">
+                                    <StackPanel><TextBlock Text="Tempo de jogo" FontSize="12" Foreground="{DynamicResource DTextSoft}"/><TextBlock x:Name="InfoTime" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource DHover}" CornerRadius="8" Padding="12,9" Margin="0,0,8,8">
+                                    <StackPanel><TextBlock Text="Último jogo" FontSize="12" Foreground="{DynamicResource DTextSoft}"/><TextBlock x:Name="InfoLast" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource DHover}" CornerRadius="8" Padding="12,9" Margin="0,0,8,8">
+                                    <StackPanel><TextBlock Text="Desenvolvedora" FontSize="12" Foreground="{DynamicResource DTextSoft}"/><TextBlock x:Name="InfoDeveloper" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource DHover}" CornerRadius="8" Padding="12,9" Margin="0,0,8,8">
+                                    <StackPanel><TextBlock Text="Lançamento" FontSize="12" Foreground="{DynamicResource DTextSoft}"/><TextBlock x:Name="InfoRelease" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource DHover}" CornerRadius="8" Padding="12,9" Margin="0,0,8,8">
+                                    <StackPanel><TextBlock Text="Conquistas" FontSize="12" Foreground="{DynamicResource DTextSoft}"/><TextBlock Text="{Binding AchCard}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource DHover}" CornerRadius="8" Padding="12,9" Margin="0,0,8,8">
+                                    <StackPanel><TextBlock Text="Gêneros" FontSize="12" Foreground="{DynamicResource DTextSoft}"/><TextBlock x:Name="InfoGenres" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel>
+                                </Border>
+                            </UniformGrid>
                             <TextBlock x:Name="InfoDescription" TextWrapping="Wrap" Foreground="{DynamicResource DTextSoft}" LineHeight="20" Margin="0,16,0,0"/>
                         </StackPanel>
                     </ScrollViewer>
@@ -418,7 +534,7 @@
             </Border>
 
             <!-- Loja and Amigos pages (replace the list and the details pane) -->
-            <Border x:Name="PageCard" Grid.Column="1" Grid.ColumnSpan="2" Margin="4,0,12,0" Visibility="Collapsed" CornerRadius="8,8,0,0"
+            <Border x:Name="PageCard" Grid.Column="1" Grid.ColumnSpan="2" Grid.RowSpan="2" Margin="4,0,12,0" Visibility="Collapsed" CornerRadius="8,8,0,0"
                     Background="{DynamicResource DCard}" BorderBrush="{DynamicResource DStroke}" BorderThickness="1,1,1,0">
                 <Grid>
                     <Grid.RowDefinitions>

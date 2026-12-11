@@ -30,8 +30,16 @@ internal static class BackgroundPad
     private static bool _registered;
 
     /// <summary>On while a game runs (the controller is read in the background); off otherwise, so nothing is listened to.</summary>
-    public static void SetActive(bool active)
+    public static void SetActive(bool active) { _wanted = active; Apply(); }
+
+    private static bool _wanted, _pinned;
+
+    /// <summary>Kept on while the controller is the mouse (Select + R3): it works over any window, whoever asked for the listening.</summary>
+    public static void Pin(bool pinned) { _pinned = pinned; Apply(); }
+
+    private static void Apply()
     {
+        var active = _wanted || _pinned;
         if (_active == active) return;
         _active = active;
         if (!active) lock (Lock) Readings.Clear();

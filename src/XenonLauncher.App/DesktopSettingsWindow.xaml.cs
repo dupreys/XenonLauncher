@@ -55,8 +55,18 @@ public partial class DesktopSettingsWindow : Window
         DesktopTheme.RaiseChanged();
     }
 
+    private void OnLibraryStyle(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton { Tag: string choice }) return;
+        Cfg.DesktopStyle = choice;
+        Save();
+    }
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        StyleDetails.IsChecked = Cfg.DesktopStyle is not ("Hero" or "Steam");
+        StyleHero.IsChecked = Cfg.DesktopStyle == "Hero";
+        StyleSteam.IsChecked = Cfg.DesktopStyle == "Steam";
         ThemeAuto.IsChecked = Cfg.DesktopTheme is not ("Light" or "Dark");
         ThemeLight.IsChecked = Cfg.DesktopTheme == "Light";
         ThemeDark.IsChecked = Cfg.DesktopTheme == "Dark";

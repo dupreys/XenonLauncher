@@ -165,7 +165,7 @@ public partial class MainWindow
         try
         {
             // the menu closes first (overlay or panel), then the action runs
-            if (action is not ("sleep" or "restart" or "shutdown" or "fps" or "fpsformat"))
+            if (action is not ("restart" or "shutdown" or "fps" or "fpsformat"))
             {
                 var overlay = _igOverlay;
                 _igOverlay = null;
@@ -197,7 +197,7 @@ public partial class MainWindow
                     break;
                 case "close": await StopGameAsync(run); break;
                 case "kill": await ForceStopAsync(run); BringLauncherToFront(); break;
-                case "sleep": _ = Task.Run(() => SetSuspendState(false, false, false)); break; // never on the interface thread: OnPowerMode needs it while the PC goes to sleep
+                case "sleep": _ = SleepPcAsync(); break;
                 case "restart": Process.Start(new ProcessStartInfo("shutdown", "/r /t 0") { CreateNoWindow = true, UseShellExecute = false }); break;
                 case "shutdown": Process.Start(new ProcessStartInfo("shutdown", "/s /t 0") { CreateNoWindow = true, UseShellExecute = false }); break;
             }

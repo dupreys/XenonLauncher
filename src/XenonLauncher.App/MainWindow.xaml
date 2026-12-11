@@ -35,9 +35,9 @@
                         <Path Width="26" Height="26" Stretch="Uniform" Stroke="White" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                               Data="M12,3 C8.5,3 6.5,5.7 6.5,9 L6.5,13 L4.5,17 L19.5,17 L17.5,13 L17.5,9 C17.5,5.7 15.5,3 12,3 Z M10,19.5 A2,2 0 0 0 14,19.5"/>
                     </Button>
-                    <Ellipse x:Name="BellDot" Width="14" Height="14" Fill="#7FD0FF" Stroke="#121722" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,0" IsHitTestVisible="False" Visibility="Collapsed"/>
+                    <Ellipse x:Name="BellDot" Width="14" Height="14" Fill="{DynamicResource AccentBrush}" Stroke="#121722" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,0" IsHitTestVisible="False" Visibility="Collapsed"/>
                 </Grid>
-                <Border Width="34" Height="34" CornerRadius="10" Margin="18,0,12,0" Background="{StaticResource AccentGrad}"><Border.Effect><DropShadowEffect Color="#7FD0FF" BlurRadius="22" ShadowDepth="0" Opacity="0.7"/></Border.Effect><local:Ico Data="{StaticResource IcoXenon}" Width="20" Height="20" Foreground="#06080C" StrokeWidth="2.8"/></Border>
+                <Border Width="34" Height="34" CornerRadius="10" Margin="18,0,12,0" Background="{StaticResource AccentGrad}"><Border.Effect><DropShadowEffect x:Name="LogoGlow" Color="#7FD0FF" BlurRadius="22" ShadowDepth="0" Opacity="0.7"/></Border.Effect><local:Ico Data="{StaticResource IcoXenon}" Width="20" Height="20" Foreground="#06080C" StrokeWidth="2.8"/></Border>
                 <TextBlock Text="XENON" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Foreground="{StaticResource Text}"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -76,7 +76,7 @@
 
         <!-- Dock: the pages (Início, Biblioteca, Pesquisar, Loja, Amigos) float at the bottom, like a console -->
         <Border x:Name="Dock" Grid.RowSpan="2" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,74" Panel.ZIndex="10" CornerRadius="32" Padding="10"
-                Background="#D9121722" BorderBrush="#2A7FD0FF" BorderThickness="1">
+                Background="#D9121722" BorderBrush="{DynamicResource AccentLine}" BorderThickness="1">
             <Border.Effect><DropShadowEffect Color="Black" BlurRadius="40" ShadowDepth="10" Opacity="0.5"/></Border.Effect>
             <StackPanel Orientation="Horizontal">
                 <ToggleButton x:Name="NavHome" Style="{StaticResource NavIcon}" Click="OnNavClick" Tag="Home" AutomationProperties.Name="Início"><StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoHome}"/><TextBlock Text="Início" Style="{StaticResource DockLabel}"/></StackPanel></ToggleButton>
@@ -144,7 +144,7 @@
             <!-- The game in focus: title and the play button -->
             <StackPanel x:Name="HeroInfo" Margin="96,210,0,0" Width="1000" HorizontalAlignment="Left" VerticalAlignment="Top">
                 <StackPanel.RenderTransform><TranslateTransform x:Name="HeroShift"/></StackPanel.RenderTransform>
-                <TextBlock Text="Continuar jogando" FontSize="20" FontWeight="Bold" Foreground="#7FD0FF"/>
+                <TextBlock Text="Continuar jogando" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
                 <Image x:Name="HeroLogo" Visibility="Collapsed" Stretch="Uniform" StretchDirection="Both" HorizontalAlignment="Left" Width="560" Height="170" Margin="0,8,0,10" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <TextBlock x:Name="HeroTitle" FontSize="88" FontWeight="Bold" TextWrapping="Wrap" MaxHeight="200" TextTrimming="CharacterEllipsis" Margin="0,8,0,0" LineHeight="92" LineStackingStrategy="BlockLineHeight"/>
                 <TextBlock x:Name="HeroMeta" FontSize="24" Foreground="{StaticResource TextSoft}" Margin="0,18,0,0" TextTrimming="CharacterEllipsis"/>
@@ -585,8 +585,8 @@
                 </Grid>
             </Border>
 
-            <Border x:Name="StatsPanel" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,40,0,30" Width="1560" MaxHeight="960"
-                    CornerRadius="34" Background="#F20F141D" Padding="24,22,24,16">
+            <Border x:Name="StatsPanel" Visibility="Collapsed" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0,-120,0,0"
+                    CornerRadius="0" Background="#F70B0F17" Padding="70,34,70,22">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock Text="Estatísticas" FontSize="38" FontWeight="Bold" Margin="6,0,0,16"/>
@@ -828,6 +828,25 @@
                 <StackPanel x:Name="OskRows"/>
             </StackPanel>
         </Border>
+
+        <!-- Trailer do jogo em tela cheia, com som: A pausa, esquerda/direita avançam, B fecha -->
+        <Grid x:Name="TrailerOverlay" Grid.RowSpan="2" Visibility="Collapsed" Panel.ZIndex="90" Background="Black">
+            <MediaElement x:Name="TrailerPlayer" LoadedBehavior="Manual" UnloadedBehavior="Manual" Stretch="Uniform" MediaFailed="OnTrailerFailed" MediaEnded="OnTrailerEnded"/>
+            <TextBlock x:Name="TrailerHint" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" FontSize="18" Foreground="#CCFFFFFF"/>
+        </Grid>
+
+        <!-- Novidades da versão: lista completa das mudanças, B fecha -->
+        <Grid x:Name="NotesOverlay" Grid.RowSpan="2" Visibility="Collapsed" Panel.ZIndex="80" Background="#E6050810">
+            <Border Width="1000" MaxHeight="820" Margin="40" CornerRadius="26" Background="#F2121722" BorderBrush="{DynamicResource AccentLine}" BorderThickness="1.5" Padding="40,32,40,26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <DockPanel>
+                    <TextBlock x:Name="NotesTitle" DockPanel.Dock="Top" FontSize="32" FontWeight="Bold" Foreground="White" Margin="0,0,0,18"/>
+                    <TextBlock x:Name="NotesHint" DockPanel.Dock="Bottom" FontSize="17" Foreground="{StaticResource TextSoft}" Margin="0,18,0,0"/>
+                    <ScrollViewer x:Name="NotesScroll" VerticalScrollBarVisibility="Hidden" Focusable="False">
+                        <TextBlock x:Name="NotesBody" FontSize="22" LineHeight="32" TextWrapping="Wrap" Foreground="#E8ECF4"/>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
 
         <!-- Hint line (controller buttons) -->
         <Grid Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,80,12" Panel.ZIndex="60" IsHitTestVisible="False">

@@ -283,6 +283,43 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>The achievement count of the game whose page is open, read on demand.</summary>
+    private async Task EnsureAchCountAsync(GameCard card)
+    {
+        if (card.Game.Source is not ("Steam" or "Epic")) { card.SetAchievementsUnavailable(); return; }
+        var known = SnapshotAch();
+        if (known.TryGetValue(card.Key, out var s))
+        {
+            card.SetAchievements(s.Unlocked, s.Total);
+            if (DateTime.UtcNow - s.At < TimeSpan.FromDays(7)) return;
+        }
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            if (card.Game.Source == "Steam")
+            {
+                if (await DesktopWindow.SteamCountAsync(card.Game.Id, _profile.SteamId, App.Settings.SteamWebApiKey, limit.Token) is { } quick)
+                {
+                    if (quick.Private) { if (!known.ContainsKey(card.Key)) card.SetAchievementsUnavailable("Perfil privado"); return; }
+                    SetAchSummary(card.Key, new DesktopWindow.AchCount(quick.Unlocked, quick.Total, DateTime.UtcNow));
+                    card.SetAchievements(quick.Unlocked, quick.Total);
+                    return;
+                }
+                RememberAch(card, await SteamAchievements.FetchAsync(LibraryService.Web, card.Game, _profile.SteamId, App.Settings.SteamWebApiKey, limit.Token));
+            }
+            else
+            {
+                var epic = await _library.FreshEpicTokensAsync();
+                RememberAch(card, await new EpicAchievementsClient(LibraryService.Web).FetchAsync(epic, card.Game.CatalogNamespace, "pt-BR", limit.Token));
+            }
+            if (card.AchCard.Length == 0) card.SetAchievementsUnavailable();
+        }
+        catch (Exception)
+        {
+            if (card.AchCard.Length == 0) card.SetAchievementsUnavailable();
+        }
+    }
+
     private void RememberAch(GameCard card, AchievementSet set)
     {
         if (set.Problem is not (null or "noprogress" or "none")) return;

@@ -16,6 +16,8 @@ public static class SteamGridDb
 {
     private const string Api = "https://www.steamgriddb.com/api/v2";
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int?> Resolved = new();
+
     public static async Task<int?> FindGameIdAsync(HttpClient http, string apiKey, Game game, CancellationToken ct = default)
     {
         if (game.Source == SteamProvider.ProviderName)
@@ -24,9 +26,106 @@ public static class SteamGridDb
             if (ParseGameId(json) is { } id) return id;
         }
 
-        var search = await GetAsync(http, apiKey,
-            $"{Api}/search/autocomplete/{Uri.EscapeDataString(game.OriginalName ?? game.Name)}", ct);
-        return ParseFirstSearchId(search);
+        var name = game.OriginalName ?? game.Name;
+        var memory = game.Source + "|" + name;
+        if (Resolved.TryGetValue(memory, out var known) && known is not null) return known;
+
+        // Names typed by hand or taken from an .exe rarely match SteamGridDB letter for letter ("ForzaHorizon6", "Forza Horizon 6 - Premium Edition"):
+        // several spellings are tried, and a result only counts when its title really is that game (the same words and the same numbers).
+        int? best = null;
+        List<(int Id, string Name)>? firstResults = null;
+        foreach (var candidate in NameCandidates(name))
+        {
+            var found = ParseSearchResults(await GetAsync(http, apiKey, $"{Api}/search/autocomplete/{Uri.EscapeDataString(candidate)}", ct));
+            firstResults ??= found;
+            if (PickMatch(found, candidate) is { } hit) { best = hit; break; }
+        }
+        if (best is null && firstResults is { Count: > 0 } && PickMatch(firstResults, name) is { } loose) best = loose;
+        if (best is not null) Resolved[memory] = best;
+        return best;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Edition = new(
+        @"\b(deluxe|premium|ultimate|standard|definitive|complete|gold|goty|game of the year|digital|collector'?s|anniversary|remastered|enhanced|edition|bundle|early access|demo|beta)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>The name as typed, then cleaner spellings of it (words split, no brackets or trademarks, no edition words, no subtitle).</summary>
+    public static IReadOnlyList<string> NameCandidates(string name)
+    {
+        var list = new List<string>();
+        void Add(string? value)
+        {
+            value = System.Text.RegularExpressions.Regex.Replace(value ?? "", @"\s+", " ").Trim(' ', '-', ':', '_', '.');
+            if (value.Length >= 2 && !list.Contains(value, StringComparer.OrdinalIgnoreCase)) list.Add(value);
+        }
+        Add(name);
+        var clean = System.Text.RegularExpressions.Regex.Replace(name, @"[™®©]|\([^)]*\)|\[[^\]]*\]", " ");
+        clean = clean.Replace('_', ' ').Replace('.', ' ');
+        // ForzaHorizon6 -> Forza Horizon 6
+        var spaced = System.Text.RegularExpressions.Regex.Replace(clean, @"(?<=[a-z])(?=[A-Z])|(?<=[A-Za-z])(?=\d)|(?<=\d)(?=[A-Za-z])", " ");
+        Add(clean);
+        Add(spaced);
+        foreach (var form in new[] { clean, spaced }.ToArray())
+        {
+            var noEdition = Edition.Replace(form, " ");
+            Add(noEdition);
+            var cut = noEdition.Split(new[] { " - ", " – ", ": " }, StringSplitOptions.None)[0];
+            Add(cut);
+        }
+        return list;
+    }
+
+    public static string Normalize(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        var decomposed = text.Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder();
+        foreach (var c in decomposed)
+        {
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+            if (char.IsLetterOrDigit(c)) sb.Append(char.ToLowerInvariant(c));
+        }
+        return sb.ToString();
+    }
+
+    private static List<string> Words(string text) =>
+        System.Text.RegularExpressions.Regex.Matches(text.ToLowerInvariant(), @"[\p{L}]+|\d+").Select(m => m.Value).ToList();
+
+    /// <summary>The result whose title is the wanted name; else one with the same numbers and most of the same words.</summary>
+    public static int? PickMatch(IReadOnlyList<(int Id, string Name)> results, string wanted)
+    {
+        var key = Normalize(wanted);
+        if (key.Length == 0) return null;
+        foreach (var r in results) if (Normalize(r.Name) == key) return r.Id;
+
+        var wantedWords = Words(wanted);
+        var wantedNumbers = wantedWords.Where(w => char.IsDigit(w[0])).OrderBy(w => w).ToList();
+        foreach (var r in results)
+        {
+            var words = Words(r.Name);
+            var numbers = words.Where(w => char.IsDigit(w[0])).OrderBy(w => w).ToList();
+            if (!numbers.SequenceEqual(wantedNumbers)) continue; // "Forza Horizon 5" is not "Forza Horizon 6"
+            var shared = wantedWords.Count(w => words.Contains(w));
+            var total = Math.Max(wantedWords.Count, words.Count);
+            if (total > 0 && shared * 2 >= total + 1 && shared >= Math.Min(2, wantedWords.Count)) return r.Id;
+        }
+        return null;
+    }
+
+    public static List<(int Id, string Name)> ParseSearchResults(string? json)
+    {
+        var list = new List<(int, string)>();
+        if (json is null) return list;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("data", out var d) || d.ValueKind != JsonValueKind.Array) return list;
+            foreach (var item in d.EnumerateArray())
+                if (item.TryGetProperty("id", out var id) && id.TryGetInt32(out var n))
+                    list.Add((n, item.TryGetProperty("name", out var nm) && nm.ValueKind == JsonValueKind.String ? nm.GetString() ?? "" : ""));
+        }
+        catch (JsonException) { }
+        return list;
     }
 
     public static async Task<IReadOnlyList<ArtImage>> GetImagesAsync(HttpClient http, string apiKey, int gameId, ArtKind kind,

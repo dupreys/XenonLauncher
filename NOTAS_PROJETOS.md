@@ -1,5 +1,37 @@
 # XenonLauncher: notas de versão
 
+## v1.0.5
+- Modo desktop, estilo Steam: a capa e o nome do jogo ficam por cima do wallpaper, como na Vitrine (com sombra para leitura).
+- Desempenho (desktop): a checagem de jogos abertos usa uma única leitura da lista de processos e roda a cada 3 s.
+- README atualizado com as novidades da v1.0.5.
+- Modo desktop, Vitrine e estilo Steam: o wallpaper do jogo mantém a proporção da arte (o painel cresce em altura junto com a largura ao maximizar), mostrando a arte inteira em vez de esticar/cortar.
+- Modo desktop, Clássico: volta a mostrar só a capa do jogo (sem o wallpaper), como era antes.
+- Conquistas do jogo agora aparecem nos três estilos do desktop e na página do jogo do tela cheia: "12 de 50 (24%)", ou "N/D" quando o jogo não tem conquistas (ou a loja não tem lista, como GOG e jogos adicionados à mão). Lido na hora ao escolher o jogo.
+- Tela cheia, página do jogo: trailer da loja da Steam na galeria, antes do primeiro print. Com o foco ele toca uma prévia sem som; A abre em tela cheia com som (A pausa, ◀ ▶ avançam 10 s, B fecha).
+- Conquista desbloqueada agora toca um som de console (um arpejo de sino de 1,5 s, criado para o Xenon). Toca mesmo com os "Sons de navegação" desligados.
+- O xbox-mode.log agora anota quando o PC acorda e quando um jogo fecha (estava pausado? há quantos minutos o PC acordou?), para investigar jogo que fecha sozinho depois do sono.
+- LT/RT nas abas da Biblioteca: a aba marcada muda na hora e a página só é refeita quando você para de apertar (antes cada aperto refazia a página inteira e apertar rápido travava).
+- Desempenho no tela cheia com jogos pausados/abertos: a verificação dos jogos abertos (a cada 1,5 s) listava todos os processos uma vez por jogo e gerava muito lixo de memória; agora lista uma vez só, guarda o caminho de cada processo e, com todos os jogos pausados e o launcher na frente, olha só a cada 5 s.
+- Sons de navegação sem picotar: os cliques agora tocam por um dispositivo de áudio mantido aberto (um atrás do outro, sem cortar o anterior nem reabrir a placa de som a cada clique) e os sons são carregados fora da thread da interface.
+- SteamGridDB: a busca do jogo pelo nome ficou mais esperta (jogos adicionados à mão, como "Forza Horizon 6"): tenta várias grafias (palavras coladas, sem ™/parênteses, sem "Deluxe/Edition", sem subtítulo), só aceita o resultado cujo título é o mesmo jogo (mesmas palavras e mesmos números) e os "não encontrado" antigos são esquecidos para buscar de novo.
+- Modo mouse (Select + R3): o ponteiro começa no meio da tela e é desenhado pelo próprio launcher por cima de tudo (aparece mesmo onde o Windows esconde o cursor); o controle passa a ser lido em segundo plano o tempo todo, então liga e funciona em qualquer aplicativo e também dentro do launcher.
+- Removida a opção "Travar o mouse". Agora, ao apertar algo no controle o cursor some e o launcher ignora o mouse; ao mexer o mouse de verdade ele volta.
+- Dormir o PC (menu do jogo, menu de energia e sono por inatividade): o menu sobre o jogo agora fecha antes de dormir, o jogo é pausado e o launcher fica na Home. Antes o menu ficava aberto e o botão que acordava o PC apertava "Dormir" de novo. Ao acordar o launcher sempre volta para a Home, com os jogos pausados em "Jogos abertos".
+- Estatísticas mais simples e com visual novo (desktop e tela cheia): destaque da semana com variação, 4 números (30 dias, total, média por sessão, sequência), últimos 7 dias, top 5 mais jogados com capa, por semana e horário em que você joga. No tela cheia a página ocupa a tela inteira.
+- Estilo Steam (desktop): o botão "Adicionar jogo" agora reserva o lugar (só ícone), então o menu do topo não pisca nem pula ao abrir "Adicionados por mim".
+- Estatísticas redesenhadas, iguais no modo desktop e no tela cheia (tela cheia agora ocupa quase toda a tela): destaque da semana com variação, 30 dias, médias, sessões, jogos jogados, sequência atual/melhor, dia mais intenso, últimos 7 dias, por semana, por dia da semana, horário em que você joga, por mês, biblioteca por loja, mais jogados com capa e sessões recentes.
+- Estilo Steam: a faixa do topo agora tem só ícones (com dica ao passar o mouse) e sem os botões Steam/Epic/GOG, para não invadir a busca; a loja do jogo já aparece nas informações dele.
+- Estilo Vitrine: o wallpaper do painel grande agora respeita os cantos arredondados.
+- Modo desktop, estilo Steam: o menu lateral sobe para a barra de cima, na mesma linha do campo de pesquisa (as páginas continuam as mesmas), e a lista de jogos ganha a largura toda.
+- Modo desktop, estilo Vitrine: corrigido o espaço vazio acima e abaixo do painel grande (a linha do topo crescia com a altura do menu lateral).
+- Configurações > Sistema > Novidades desta versão agora abre uma janela com a lista completa de mudanças (↑ ↓ rola, B fecha) em vez de só mandar para o sino; o aviso no sino só aparece logo após atualizar.
+- Removida a opção "Preto puro (OLED)".
+- Removida a cor do menu/fundo seguindo a capa do jogo no modo tela cheia. Agora existe Aparência > Cor de destaque (Azul padrão, Verde, Roxo, Rosa, Laranja, Vermelho, Amarelo, Branco), que vale para botões, foco, brilhos e fundo, também no modo desktop.
+
+- Modo desktop, novo visual ("C"): painel de detalhes com o wallpaper do jogo no topo (esmaecendo para o fundo), capa quadrada sobre o canto com o nome ao lado, faixa de atualização pendente e cartões de informação (tempo de jogo, último jogo, desenvolvedora, lançamento, conquistas, gêneros). Menu lateral ganhou "Com atualização" e "Abertos", com contagem. O visual anterior está no zip da v1.0.4.
+
+- Modo desktop: três estilos de biblioteca, escolhidos em Configurações > Aparência > Estilo da biblioteca: Clássico (o visual C: lista + detalhes), Vitrine (painel grande do jogo escolhido, com wallpaper, capa, botões e informações, e a grade de capas embaixo) e Estilo Steam (lista estreita à esquerda e detalhes largos com wallpaper e capa). A troca vale ao fechar as configurações. Nos estilos Vitrine e Steam o cabeçalho de ordenação da lista fica escondido.
+
 ## v1.0.4
 
 Novidades

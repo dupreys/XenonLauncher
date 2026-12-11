@@ -121,6 +121,18 @@
                     </Grid>
                 </Border>
 
+                <Border Style="{StaticResource DSettingCard}">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel><TextBlock Text="Estilo da biblioteca"/><TextBlock Text="Como a lista de jogos e os detalhes aparecem no modo desktop." FontSize="12" Foreground="{DynamicResource DTextSoft}" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <RadioButton x:Name="StyleDetails" GroupName="LibStyle" Tag="Details" Content="Clássico" Style="{StaticResource DChoice}" Click="OnLibraryStyle"/>
+                            <RadioButton x:Name="StyleHero" GroupName="LibStyle" Tag="Hero" Content="Vitrine" Style="{StaticResource DChoice}" Click="OnLibraryStyle"/>
+                            <RadioButton x:Name="StyleSteam" GroupName="LibStyle" Tag="Steam" Content="Estilo Steam" Style="{StaticResource DChoice}" Click="OnLibraryStyle"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
                 <TextBlock Text="Geral" Style="{StaticResource DSection}"/>
                 <Border Style="{StaticResource DSettingCard}">
                     <Grid>

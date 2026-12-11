@@ -28,11 +28,48 @@ public partial class MainWindow
     private async Task ShowReleaseNotesAsync(bool announce)
     {
         var notes = await AppUpdater.NotesAsync();
-        if (notes is null) { if (!announce) Say("Não consegui carregar as novidades agora."); return; }
-        var text = notes.Body.Length > 700 ? notes.Body[..700].TrimEnd() + "…" : notes.Body;
-        _notes.Add("Novidades da versão " + AppUpdater.CurrentText, text, "");
-        UpdateBell();
-        Say(announce ? "XenonLauncher atualizado. Veja as novidades no sino." : "As novidades estão no sino.");
+        if (announce)
+        {
+            if (notes is null) return;
+            var text = notes.Body.Length > 700 ? notes.Body[..700].TrimEnd() + "…" : notes.Body;
+            _notes.Add("Novidades da versão " + AppUpdater.CurrentText, text, "");
+            UpdateBell();
+            Say("XenonLauncher atualizado. Veja as novidades em Configurações > Sistema > Novidades desta versão.");
+            return;
+        }
+        if (notes is null) { Say("Não consegui carregar as novidades agora."); return; }
+        OpenReleaseNotes(notes.Body);
+    }
+
+    private bool NotesOpen => NotesOverlay.Visibility == Visibility.Visible;
+
+    private void OpenReleaseNotes(string body)
+    {
+        NotesTitle.Text = XenonLauncher.Core.AppTexts.T("Novidades da versão") + " " + AppUpdater.CurrentText;
+        NotesBody.Text = string.IsNullOrWhiteSpace(body) ? XenonLauncher.Core.AppTexts.T("Sem detalhes para esta versão.") : body.Trim();
+        NotesHint.Text = XenonLauncher.Core.AppTexts.T("↑ ↓ rolar   ·   B fechar");
+        NotesScroll.ScrollToTop();
+        NotesOverlay.Visibility = Visibility.Visible;
+        Sfx.Play("open");
+    }
+
+    private void CloseReleaseNotes()
+    {
+        NotesOverlay.Visibility = Visibility.Collapsed;
+        Sfx.Play("back");
+        try { FocusContent(); } catch (InvalidOperationException) { }
+    }
+
+    private void HandleNotesButton(GamepadButton button)
+    {
+        switch (button)
+        {
+            case GamepadButton.B: case GamepadButton.A: CloseReleaseNotes(); break;
+            case GamepadButton.Up: NotesScroll.ScrollToVerticalOffset(NotesScroll.VerticalOffset - 120); break;
+            case GamepadButton.Down: NotesScroll.ScrollToVerticalOffset(NotesScroll.VerticalOffset + 120); break;
+            case GamepadButton.LeftTrigger: NotesScroll.ScrollToVerticalOffset(NotesScroll.VerticalOffset - 520); break;
+            case GamepadButton.RightTrigger: NotesScroll.ScrollToVerticalOffset(NotesScroll.VerticalOffset + 520); break;
+        }
     }
 
     private async Task UpdateNowAsync()
@@ -63,6 +100,6 @@ public partial class MainWindow
         var state = AppUpdater.ReadyFile is not null ? "Pronta para instalar" : AppUpdater.Available is { } a ? "Versão " + a.Version.ToString(3) : "Em dia";
         AddRow("Atualização", AppUpdater.Available is null ? "Procurar uma versão nova agora." : "Baixa e instala a versão nova. O XenonLauncher fecha e reabre sozinho.",
                Text(AppTexts.T(state)), () => _ = UpdateNowAsync());
-        AddRow("Novidades desta versão", "Mostra no sino o que mudou na versão " + AppUpdater.CurrentText + ".", null, () => _ = ShowReleaseNotesAsync(false));
+        AddRow("Novidades desta versão", "Abre a lista com tudo o que mudou na versão " + AppUpdater.CurrentText + ". B fecha.", null, () => _ = ShowReleaseNotesAsync(false));
     }
 }

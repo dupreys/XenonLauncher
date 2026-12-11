@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
@@ -67,7 +67,7 @@ public partial class MainWindow
         {
             var snapshot = _runs.Values.ToList();
             if (snapshot.Count == 0) { BackgroundPad.SetActive(XboxMode.Active); _runTimer.Stop(); return; }
-            var open = await Task.Run(() => snapshot.ToDictionary(r => r.Card.Key, IsRunOpen));
+            var open = await Task.Run(() => AreRunsOpen(snapshot));
             var (frontPid, frontPath) = await Task.Run(ForegroundProcess);
             var frontWindow = GetForegroundWindow();
             var launcherFront = frontPid == Environment.ProcessId;
@@ -91,6 +91,8 @@ public partial class MainWindow
                     if (++run.Misses >= 2)
                     {
                         _runs.Remove(run.Card.Key); // the game (or app) closed
+                        var wake = _lastWake == default ? "nunca" : $"{(DateTime.UtcNow - _lastWake).TotalMinutes:0} min atrás";
+                        XboxMode.Note($"{run.Card.Name} fechou (suspenso={run.Suspended}, aberto há {(DateTime.UtcNow - run.Started).TotalMinutes:0} min, o PC acordou: {wake})");
                         if (!run.IsApp) { PlayLog.Finish(run.Card, run.Started); backToLauncher = true; }
                     }
                 }
@@ -110,6 +112,9 @@ public partial class MainWindow
             BackgroundPad.SetActive(_runs.Count > 0 || XboxMode.Active); // the controller is read in the background while a game is open
             UpdatePlayButton();
             if (_runs.Count == 0) _runTimer.Stop();
+            // every game paused and the launcher in front: nothing changes quickly, so the look-up is rarer (it enumerates every process)
+            var calm = TimeSpan.FromSeconds(_runs.Count > 0 && launcherFront && _runs.Values.All(r => r.Suspended) ? 5 : 1.5);
+            if (_runTimer.Interval != calm) _runTimer.Interval = calm;
             if (backToLauncher) { BringLauncherToFront(); _ = RefreshAsync(); } // new last-played and play time
         }
         catch { /* the next poll tries again */ }
@@ -291,6 +296,53 @@ public partial class MainWindow
     }
 
     // ---- Finding the game's processes ---------------------------------------------------------------------------------
+
+    [DllImport("psapi.dll")] private static extern bool EnumProcesses([Out] int[] processIds, int size, out int needed);
+    private static readonly Dictionary<int, string?> PathCache = new();
+
+    /// <summary>The image path of every process, read once per look-up (paths are remembered by process id).</summary>
+    private static List<string> AllProcessPaths()
+    {
+        var ids = new int[4096];
+        if (!EnumProcesses(ids, ids.Length * sizeof(int), out var bytes)) return new List<string>();
+        var count = Math.Min(ids.Length, bytes / sizeof(int));
+        var self = Environment.ProcessId;
+        var result = new List<string>(count);
+        lock (PathCache)
+        {
+            var alive = new HashSet<int>();
+            for (var i = 0; i < count; i++)
+            {
+                var pid = ids[i];
+                if (pid <= 4 || pid == self) continue;
+                alive.Add(pid);
+                if (!PathCache.TryGetValue(pid, out var path)) PathCache[pid] = path = ImagePath(pid);
+                if (path is not null) result.Add(path);
+            }
+            foreach (var gone in PathCache.Keys.Where(k => !alive.Contains(k)).ToList()) PathCache.Remove(gone);
+        }
+        return result;
+    }
+
+    /// <summary>Which of the runs still have a process: the process list is read once for all of them.</summary>
+    internal static Dictionary<string, bool> FoldersOpen(List<string> folders)
+    {
+        var paths = AllProcessPaths();
+        return folders.ToDictionary(f => f, f => paths.Any(p => ProcessScope.IsInside(f, p)));
+    }
+
+    private static Dictionary<string, bool> AreRunsOpen(List<GameRun> runs)
+    {
+        var paths = AllProcessPaths();
+        var result = new Dictionary<string, bool>();
+        foreach (var run in runs)
+        {
+            result[run.Card.Key] = !run.IsApp ? paths.Any(p => ProcessScope.IsInside(run.Folder, p))
+                : run.Explorer ? ExplorerWindows().Count > 0
+                : paths.Any(p => string.Equals(p, run.Exe, StringComparison.OrdinalIgnoreCase));
+        }
+        return result;
+    }
 
     internal static List<Process> FindProcesses(string folder)
     {

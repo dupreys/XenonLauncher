@@ -72,6 +72,8 @@ public partial class App : Application
         EventManager.RegisterClassHandler(typeof(System.Windows.Controls.Primitives.ToggleButton), System.Windows.Input.Mouse.MouseEnterEvent, new System.Windows.Input.MouseEventHandler(OnHoverFocus));
         Downloads = new DownloadCenter();
         base.OnStartup(e);
+        AccentTheme.Apply(Settings.AccentColor);
+        Sfx.Warm(); // ready before the first achievement
         AppUpdater.CleanOldInstallers();
 
         // The window of the chosen mode (Settings > Sistema > Iniciar no modo); the Xbox full-screen experience always uses the full-screen mode.

@@ -61,7 +61,7 @@ public partial class MainWindow : Window
         _clock.Tick += (_, _) => UpdateClock();
         _hintTimer.Tick += (_, _) => { _hintTimer.Stop(); ShowHints(); };
         _mouseMode = new DesktopControls(_pad);
-        _mouseMode.Changed += on => MouseModeToast.Show(on, on ? AppTexts.T("Analógico esquerdo move · A clica · B botão direito · X teclado · Select + R3 desliga") : "");
+        _mouseMode.Changed += on => { _padOnly = false; ApplyMouseMode(); MouseModeToast.Show(on, on ? AppTexts.T("Analógico esquerdo move · A clica · B botão direito · X teclado · Select + R3 desliga") : ""); };
         _pad.ButtonPressed += OnPad;
         _pad.GuideShortcut = Cfg.InGameMenuShortcut == "Guide";
         _pad.ComboHeld += OnInGameCombo;
@@ -89,6 +89,8 @@ public partial class MainWindow : Window
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         _sort = App.Settings.LibrarySort switch { "Name" => SortMode.Name, "Size" => SortMode.Size, _ => SortMode.Recent };
+        PreviewMouseMove += OnRealMouseMove;
+        BackgroundPad.Pin(true); // Select + R3 has to be heard over any window
         ApplyLook();
         SizeChanged += (_, _) => ApplyScale();
         ApplyScale();
@@ -663,6 +665,8 @@ public partial class MainWindow : Window
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
         if (SplashActive) { EndSplash(); e.Handled = true; return; }
+        if (TrailerOpen) { if (e.Key is Key.Escape or Key.Back) CloseTrailer(); else if (e.Key is Key.Space or Key.Enter) TogglePauseTrailer(); else if (e.Key is Key.Left) SeekTrailer(-10); else if (e.Key is Key.Right) SeekTrailer(10); e.Handled = true; return; }
+        if (NotesOpen) { if (e.Key is Key.Escape or Key.Back or Key.Enter) CloseReleaseNotes(); else if (e.Key is Key.Up) NotesScroll.ScrollToVerticalOffset(NotesScroll.VerticalOffset - 120); else if (e.Key is Key.Down) NotesScroll.ScrollToVerticalOffset(NotesScroll.VerticalOffset + 120); e.Handled = true; return; }
         if (InGameOpen) { if (e.Key is Key.Escape or Key.Back) CloseInGameMenu(resume: true); else if (e.Key is Key.Enter or Key.Space or Key.Up or Key.Down or Key.Tab) return; e.Handled = true; return; }
         if (DisplayOpen) { if (e.Key is Key.Escape or Key.Back) RevertDisplay(); else if (e.Key is Key.Enter or Key.Space or Key.Left or Key.Right or Key.Tab) return; e.Handled = true; return; }
         if (LaunchOpen) { if (e.Key is Key.Escape or Key.Back) CancelLaunch(); else if (e.Key is Key.Enter or Key.Space) return; e.Handled = true; return; }
@@ -686,6 +690,8 @@ public partial class MainWindow : Window
 
     private void GoBack()
     {
+        if (TrailerOpen) { CloseTrailer(); return; }
+        if (NotesOpen) { CloseReleaseNotes(); return; }
         if (InGameOpen) { CloseInGameMenu(resume: true); return; }
         if (DisplayOpen) { RevertDisplay(); return; }
         if (LaunchOpen) { CancelLaunch(); return; }
@@ -732,11 +738,42 @@ public partial class MainWindow : Window
         if (GogTabVisible()) tabs.Add("GOG");
         tabs.Add("Manual");
         tabs.Add("Apps");
-        var current = tabs.IndexOf(_tab);
+        var from = _pendingTab ?? _tab;
+        var current = tabs.IndexOf(from);
         if (current < 0) current = tabs.IndexOf(_tabBeforeSearch is "Search" ? "Installed" : _tabBeforeSearch); // coming from the search: continue from the tab it left
-        SelectTab(tabs[(Math.Max(0, current) + delta + tabs.Count) % tabs.Count]);
+        _pendingTab = tabs[(Math.Max(0, current) + delta + tabs.Count) % tabs.Count];
+        HighlightTab(_pendingTab); // at once and cheap; the page itself is rebuilt once the presses stop
+        _tabTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(170) };
+        _tabTimer.Tick -= OnTabTimer;
+        _tabTimer.Tick += OnTabTimer;
+        _tabTimer.Stop();
+        _tabTimer.Start();
+    }
+
+    private string? _pendingTab;
+    private DispatcherTimer? _tabTimer;
+
+    private void OnTabTimer(object? sender, EventArgs e)
+    {
+        _tabTimer?.Stop();
+        var tab = _pendingTab;
+        _pendingTab = null;
+        if (tab is null || _page != "Library") return;
+        SelectTab(tab);
         EnsureFocus(); // at once (the tiles that had the focus are gone) and again when the page has settled
         RefocusSoon();
+    }
+
+    private void HighlightTab(string tab)
+    {
+        TabInstalled.IsChecked = tab == "Installed";
+        TabRecent.IsChecked = tab == "Recent";
+        TabFavorites.IsChecked = tab == "Favorites";
+        TabSteam.IsChecked = tab == "Steam";
+        TabEpic.IsChecked = tab == "Epic";
+        TabGog.IsChecked = tab == "GOG";
+        TabApps.IsChecked = tab == "Apps";
+        TabManual.IsChecked = tab == "Manual";
     }
 
     /// <summary>The tab change rebuilds the page and can remove the element that had the focus (the controller then stopped responding): give the focus back.</summary>
@@ -757,6 +794,7 @@ public partial class MainWindow : Window
     private void OnPad(GamepadButton button)
     {
         if (_mouseMode.Active) return; // the controller is the mouse and keyboard now
+        Dispatcher.BeginInvoke(new Action(EnterPadMode));
         if (IdleNoticeTakesPress()) return; // the press only cancels the "going to sleep" notice
         if (SplashActive) { Dispatcher.BeginInvoke(new Action(EndSplash)); return; }
         if (_igOverlay is { } overlay) { Dispatcher.BeginInvoke(new Action(() => overlay.HandleButton(button))); return; } // the menu over the game is open
@@ -783,6 +821,8 @@ public partial class MainWindow : Window
     private void HandlePad(GamepadButton button)
     {
         {
+            if (TrailerOpen) { HandleTrailerButton(button); return; }
+            if (NotesOpen) { HandleNotesButton(button); return; }
             if (InGameOpen)
             {
                 if (button == GamepadButton.B) CloseInGameMenu(resume: true);

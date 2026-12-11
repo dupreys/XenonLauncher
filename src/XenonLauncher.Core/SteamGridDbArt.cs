@@ -195,6 +195,10 @@ public static class SteamGridDbArt
 
     private const int WideMaxBytes = 30 * 1024 * 1024;
     private static readonly TimeSpan NoneRetry = TimeSpan.FromDays(30);
+    /// <summary>"Not found" marks written before the name matching was improved (v1.0.5) are ignored, so those games are searched again.</summary>
+    private static readonly DateTime MarksValidFrom = new(2026, 12, 11, 6, 0, 0, DateTimeKind.Utc);
+    private static bool MarkIsFresh(string marker) =>
+        File.Exists(marker) && File.GetLastWriteTimeUtc(marker) > MarksValidFrom && DateTime.UtcNow - File.GetLastWriteTimeUtc(marker) < NoneRetry;
 
     private static string WideStem(Game game) => $"sgdb_{Safe(game.Source)}_{Safe(game.Id)}_hero3840";
 
@@ -210,7 +214,7 @@ public static class SteamGridDbArt
     {
         if (CachedHero3840(cacheDir, game) is not null) return false;
         var marker = Path.Combine(cacheDir, WideStem(game) + ".none");
-        return !(File.Exists(marker) && DateTime.UtcNow - File.GetLastWriteTimeUtc(marker) < NoneRetry);
+        return !MarkIsFresh(marker);
     }
 
     /// <summary>
@@ -256,7 +260,7 @@ public static class SteamGridDbArt
     {
         if (CachedByStem(cacheDir, stem) is not null) return false;
         var marker = Path.Combine(cacheDir, stem + ".none");
-        return !(File.Exists(marker) && DateTime.UtcNow - File.GetLastWriteTimeUtc(marker) < NoneRetry);
+        return !MarkIsFresh(marker);
     }
 
     private static async Task<string?> FetchAsync(HttpClient http, string apiKey, string cacheDir, Game game, string stem, int maxBytes,

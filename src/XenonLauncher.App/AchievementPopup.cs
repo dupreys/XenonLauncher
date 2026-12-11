@@ -121,6 +121,7 @@ internal sealed class AchievementPopup : Window
         _slide.Y = fromBottom ? 28 : -28;
         try { Show(); } catch (InvalidOperationException) { done(); return; }
         Place();
+        Sfx.Play("achievement"); // the console-style jingle
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)));
         _slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(_slide.Y, 0, TimeSpan.FromMilliseconds(380)) { EasingFunction = ease });

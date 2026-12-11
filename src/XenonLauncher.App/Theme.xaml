@@ -18,6 +18,10 @@
     <SolidColorBrush x:Key="TextSoft" Color="#C9D3E0"/>
     <SolidColorBrush x:Key="TextMuted" Color="#8B97A8"/>
     <SolidColorBrush x:Key="Ring" Color="#9BE3FF"/>
+    <!-- Highlight colour: the values are replaced at run time by AccentTheme (Settings > Aparência). -->
+    <SolidColorBrush x:Key="AccentBrush" Color="#7FD0FF"/>
+    <SolidColorBrush x:Key="AccentEdge" Color="#807FD0FF"/>
+    <SolidColorBrush x:Key="AccentLine" Color="#2A7FD0FF"/>
 
     <LinearGradientBrush x:Key="PageBackground" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#2A2F55" Offset="0"/>
@@ -107,7 +111,7 @@
                         <Trigger Property="IsChecked" Value="True">
                             <Setter Property="Foreground" Value="White"/>
                             <Setter TargetName="Disc" Property="Background" Value="{StaticResource AccentSoft}"/>
-                            <Setter TargetName="Disc" Property="BorderBrush" Value="#807FD0FF"/>
+                            <Setter TargetName="Disc" Property="BorderBrush" Value="{DynamicResource AccentEdge}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Disc" Property="Background" Value="{StaticResource AccentSoft}"/>
@@ -151,7 +155,7 @@
                     <Border x:Name="Box" CornerRadius="30" BorderThickness="3" BorderBrush="Transparent" Background="Transparent" Padding="22,8,22,6">
                         <StackPanel>
                             <ContentPresenter HorizontalAlignment="Center"/>
-                            <Rectangle x:Name="Mark" Height="4" RadiusX="2" RadiusY="2" Fill="#7FD0FF" Margin="0,6,0,0" Opacity="0"/>
+                            <Rectangle x:Name="Mark" Height="4" RadiusX="2" RadiusY="2" Fill="{DynamicResource AccentBrush}" Margin="0,6,0,0" Opacity="0"/>
                         </StackPanel>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -187,7 +191,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="#33507A"/>
-                            <Setter TargetName="Box" Property="BorderBrush" Value="#7FD0FF"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                             <Setter Property="Foreground" Value="White"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
@@ -301,7 +305,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="#33507A"/>
-                            <Setter TargetName="Box" Property="BorderBrush" Value="#7FD0FF"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                             <Setter Property="Foreground" Value="White"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
@@ -369,7 +373,7 @@
                     <Grid>
                         <Border CornerRadius="4" Background="#33FFFFFF"/>
                         <Border x:Name="PART_Track">
-                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="4" Background="#7FD0FF"/>
+                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="4" Background="{DynamicResource AccentBrush}"/>
                         </Border>
                     </Grid>
                 </ControlTemplate>
@@ -726,7 +730,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Box" Height="84" CornerRadius="42" BorderThickness="4" BorderBrush="Transparent" Background="#7FD0FF" Padding="52,0">
+                    <Border x:Name="Box" Height="84" CornerRadius="42" BorderThickness="4" BorderBrush="Transparent" Background="{DynamicResource AccentBrush}" Padding="52,0">
                         <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>

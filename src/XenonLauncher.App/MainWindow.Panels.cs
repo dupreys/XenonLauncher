@@ -275,7 +275,7 @@ public partial class MainWindow
         {
             switch (action)
             {
-                case "Sleep": _ = Task.Run(() => SetSuspendState(false, false, false)); FocusContent(); break;
+                case "Sleep": _ = SleepPcAsync(); break;
                 case "Restart": Process.Start(new ProcessStartInfo("shutdown", "/r /t 0") { CreateNoWindow = true, UseShellExecute = false }); break;
                 case "Shutdown": Process.Start(new ProcessStartInfo("shutdown", "/s /t 0") { CreateNoWindow = true, UseShellExecute = false }); break;
                 case "Desktop": ModeSwitch.To("Desktop", this); break;

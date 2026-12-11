@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>XenonLauncher.App</RootNamespace>
     <AssemblyName>XenonLauncher</AssemblyName>
-    <Version>1.0.4</Version>
+    <Version>1.0.5</Version>
     <TieredPGO>false</TieredPGO>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

@@ -65,25 +65,70 @@ public partial class MainWindow
         return Math.Floor(rowWidth / columns - 16.5);
     }
 
-    /// <summary>Mouse locked: no cursor over the launcher and no reaction to clicks or hovering.</summary>
+    /// <summary>
+    /// A press on the controller hides the pointer and makes the launcher ignore the mouse; moving the real mouse brings it back.
+    /// While the controller is the mouse (Select + R3) the launcher answers to the mouse as usual.
+    /// </summary>
+    private bool _padOnly;
+    private Point _padOnlyMouse;
+
     private void ApplyMouseMode()
     {
-        var locked = Cfg.MouseLocked;
-        Cursor = locked ? Cursors.None : null;
-        ForceCursor = locked; // also overrides the "hand" cursor the buttons ask for
-        Root.IsHitTestVisible = !locked;
+        Cursor = _padOnly ? Cursors.None : null;
+        ForceCursor = _padOnly; // also overrides the "hand" cursor the buttons ask for
+        Root.IsHitTestVisible = !_padOnly;
+    }
+
+    private void EnterPadMode()
+    {
+        if (_padOnly || _mouseMode.Active) return;
+        _padOnly = true;
+        _padOnlyMouse = Mouse.GetPosition(this);
+        ApplyMouseMode();
+    }
+
+    private void OnRealMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_padOnly) return;
+        var at = e.GetPosition(this);
+        if (Math.Abs(at.X - _padOnlyMouse.X) < 4 && Math.Abs(at.Y - _padOnlyMouse.Y) < 4) return;
+        _padOnly = false;
+        ApplyMouseMode();
     }
 
     private void ApplyLook()
     {
         ApplyMouseMode();
-        Background = Cfg.OledBlack ? Brushes.Black : (Brush)FindResource("PageBackground");
+        ApplyAccent();
         Clock.Visibility = ClockDivider.Visibility = Cfg.ShowClock ? Visibility.Visible : Visibility.Collapsed;
         UpdateClock();
         ShowHints();
         Sfx.Enabled = Cfg.UiSounds;
+        Sfx.Warm();
         Sfx.SetVolume(Cfg.UiVolume);
         ApplyScale();
+    }
+
+    /// <summary>Paints the interface with the chosen highlight colour, including the soft glow behind the pages.</summary>
+    private void ApplyAccent()
+    {
+        AccentTheme.Apply(Cfg.AccentColor);
+        var color = (Color)ColorConverter.ConvertFromString(AccentTheme.Of(Cfg.AccentColor).Main);
+        var clear = Color.FromArgb(0, color.R, color.G, color.B);
+        AmbientStopA.BeginAnimation(GradientStop.ColorProperty, null); AmbientStopB.BeginAnimation(GradientStop.ColorProperty, null);
+        TintStopA.BeginAnimation(GradientStop.ColorProperty, null); TintStopB.BeginAnimation(GradientStop.ColorProperty, null);
+        AmbientStopA.Color = color; AmbientStopB.Color = clear;
+        TintStopA.Color = color; TintStopB.Color = clear;
+        LogoGlow.Color = color;
+    }
+
+    private UIElement AccentSwatch()
+    {
+        var p = AccentTheme.Of(Cfg.AccentColor);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Margin = new Thickness(0, 0, 10, 0), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(p.Main)) });
+        row.Children.Add(Text(p.Name));
+        return row;
     }
 
     private void StepUiScale(int delta)
@@ -336,7 +381,6 @@ public partial class MainWindow
                 Rebuild(_rowIndex);
             });
         Toggle("Mostrar jogos não instalados", "Nas abas Steam, Epic e GOG da Biblioteca, mostra também os jogos da conta que ainda não estão neste computador.", () => Cfg.ShowNotInstalled, v => Cfg.ShowNotInstalled = v, () => _ = RefreshNotInstalledAsync());
-        Toggle("Travar o mouse", "Ligado: o cursor some e o launcher responde só ao controle e ao teclado.", () => Cfg.MouseLocked, v => Cfg.MouseLocked = v, ApplyMouseMode);
         AddRow("Ordem da biblioteca", "Como os jogos aparecem ao abrir a Biblioteca.", Text(SortNames[(int)_sort]), () =>
         {
             _sort = (SortMode)(((int)_sort + 1) % SortNames.Length);
@@ -359,7 +403,13 @@ public partial class MainWindow
     {
         AddRow("Escala da interface", "Tamanho de textos, menus e cards: 100% para monitores pequenos, 200% para TV. ◀ ▶ ajusta.", Text(Cfg.UiScale + "%"), () => StepUiScale(Cfg.UiScale >= 200 ? -100 : 10));
         ((Button)SetRows.Children[^1]).Tag = "uiscale";
-        Toggle("Preto puro (OLED)", "Troca o fundo esverdeado por preto, que apaga os pixels em telas OLED.", () => Cfg.OledBlack, v => Cfg.OledBlack = v, ApplyLook);
+        AddRow("Cor de destaque", "A cor dos botões, do foco e dos brilhos. O azul é o padrão.", AccentSwatch(), () =>
+        {
+            Cfg.AccentColor = AccentTheme.Next(Cfg.AccentColor);
+            App.Store.Save(Cfg);
+            ApplyAccent();
+            Rebuild(_rowIndex);
+        });
         Toggle("Mostrar o relógio", "Horário no canto superior direito.", () => Cfg.ShowClock, v => Cfg.ShowClock = v, ApplyLook);
         if (Cfg.ShowClock)
             Toggle("Relógio de 12 horas", "Mostra o horário como 3:20 PM em vez de 15:20.", () => Cfg.Clock12Hour, v => Cfg.Clock12Hour = v, UpdateClock);

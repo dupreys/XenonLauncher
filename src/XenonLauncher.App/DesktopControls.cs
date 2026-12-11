@@ -16,6 +16,7 @@ internal sealed class DesktopControls
     private long _last;
     private float _fx, _fy, _wheel, _hwheel;
     private bool _leftDown, _rightDown, _select;
+    private PointerOverlay? _pointer;
 
     public DesktopControls(Gamepad pad)
     {
@@ -35,7 +36,21 @@ internal sealed class DesktopControls
         Active = !Active;
         _pad.StickAsDpad = !Active;
         _last = 0; _fx = _fy = _wheel = _hwheel = 0;
-        if (!Active) ReleaseButtons();
+        BackgroundPad.Pin(true); // the combo must be heard over any window, so the controller is always read in the background
+        if (Active)
+        {
+            // the pointer starts in the middle of the screen, drawn by us so it shows even where Windows hides it
+            SetCursorPos(GetSystemMetrics(0) / 2, GetSystemMetrics(1) / 2);
+            Nudge(1); Nudge(-1); // a tiny move wakes a hidden pointer
+            _pointer ??= new PointerOverlay();
+            _pointer.Show();
+            if (GetCursorPos(out var at)) _pointer.MoveTo(at.X, at.Y);
+        }
+        else
+        {
+            ReleaseButtons();
+            _pointer?.Hide();
+        }
         Changed?.Invoke(Active);
     }
 
@@ -49,6 +64,7 @@ internal sealed class DesktopControls
     {
         _select = s.Select;
         if (!Active) return;
+        if (GetCursorPos(out var shown)) _pointer?.MoveTo(shown.X, shown.Y); // follows the real mouse too
         var now = Environment.TickCount64;
         var dt = _last == 0 ? 0.03f : Math.Min(0.1f, (now - _last) / 1000f);
         _last = now;
@@ -63,7 +79,7 @@ internal sealed class DesktopControls
             _fy += -s.LY / mag * speed * dt;
             var mx = (int)_fx; var my = (int)_fy;
             _fx -= mx; _fy -= my;
-            if (mx != 0 || my != 0) SetCursorPos(p.X + mx, p.Y + my);
+            if (mx != 0 || my != 0) { SetCursorPos(p.X + mx, p.Y + my); _pointer?.MoveTo(p.X + mx, p.Y + my); }
         }
 
         // scroll
@@ -107,6 +123,12 @@ internal sealed class DesktopControls
 
     // ---- SendInput ------------------------------------------------------------------------
 
+    private static void Nudge(int dx)
+    {
+        var input = new INPUT { type = 0, u = new INPUT_UNION { mi = new MOUSEINPUT { dx = dx, dwFlags = 0x0001 } } };
+        SendInput(1, new[] { input }, Marshal.SizeOf<INPUT>());
+    }
+
     private static void Mouse(uint flags, int data = 0)
     {
         var input = new INPUT { type = 0, u = new INPUT_UNION { mi = new MOUSEINPUT { dwFlags = flags, mouseData = unchecked((uint)data) } } };
@@ -134,4 +156,5 @@ internal sealed class DesktopControls
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, INPUT[] inputs, int size);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT p);
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
 }
