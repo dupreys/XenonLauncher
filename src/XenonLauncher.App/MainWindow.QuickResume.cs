@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using XenonLauncher.Core;
@@ -272,8 +272,12 @@ public partial class MainWindow
             await Task.Run(async () =>
             {
                 foreach (var run in todo) { try { GameFreeze.Resume(run.Folder); GameFreeze.Mute(run.Folder, true); } catch (Exception) { } }
-                // the sound devices come back some seconds after the wake; a session created meanwhile starts unmuted, so the mute is repeated
-                for (var i = 0; i < 16; i++)
+                // A game woken by the user sees the network and the controller come back while it runs. Frozen, it would see it all at once
+                // when it is resumed (and some games, like Scarlett's Haste and Silksong cases, then crash or give up). So it stays awake (muted)
+                // until the network is back (up to 25 s) plus a settling time, and only then is frozen again.
+                var network = await WaitForNetworkAsync(TimeSpan.FromSeconds(25));
+                XboxMode.Note(network ? "O PC acordou: rede de volta." : "O PC acordou: a rede não voltou em 25 s.");
+                for (var i = 0; i < 12; i++) // 6 s of settling (the sound devices come back; a session created meanwhile starts unmuted, so the mute is repeated)
                 {
                     await Task.Delay(500);
                     foreach (var run in todo.Concat(muteOnly)) { try { GameFreeze.Mute(run.Folder, true); } catch (Exception) { } }
@@ -283,8 +287,11 @@ public partial class MainWindow
                     try
                     {
                         if (!run.Suspended || run.Stopping) continue; // it was resumed or closed in the meantime
+                        XboxMode.Note($"{run.Card.Name} acordado: {GameFreeze.Describe(run.Folder)}");
+                        run.Pids = GameFreeze.PidsOf(run.Folder);
                         if (!GameFreeze.Suspend(run.Folder)) { run.NoFreeze = true; continue; }
                         GameFreeze.Trim(run.Folder);
+                        XboxMode.Note($"{run.Card.Name} pausado de novo: {GameFreeze.Describe(run.Folder)}");
                     }
                     catch (Exception) { }
                 }
@@ -292,5 +299,17 @@ public partial class MainWindow
         }
         finally { foreach (var run in todo) run.Refreezing = false; }
         XboxMode.Note("Jogos pausados de novo depois do sono.");
+    }
+
+    /// <summary>True when a network connection is up (it can take a few seconds after a wake); false when it did not come back in time.</summary>
+    private static async Task<bool> WaitForNetworkAsync(TimeSpan limit)
+    {
+        var until = DateTime.UtcNow + limit;
+        while (DateTime.UtcNow < until)
+        {
+            try { if (System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) { await Task.Delay(1500); return true; } } catch (Exception) { }
+            await Task.Delay(500);
+        }
+        return false;
     }
 }

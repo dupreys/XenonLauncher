@@ -449,7 +449,7 @@
                             </StackPanel>
                             <!-- Steam: the wallpaper (fading into the card) with the square cover over its lower corner, and the name beside the cover -->
                             <Grid x:Name="HdrGrid" Height="190" Margin="-20,-19,-20,0">
-                                <Grid x:Name="HdrWall" Height="150" VerticalAlignment="Top" Background="{DynamicResource DHover}">
+                                <Grid x:Name="HdrWall" Height="150" VerticalAlignment="Top" Background="{DynamicResource DHover}" local:Round.Radius="7">
                                     <Image Source="{Binding Wide}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality">
                                         <Image.OpacityMask>
                                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">

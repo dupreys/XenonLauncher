@@ -25,6 +25,7 @@ public partial class MainWindow
         public bool Explorer;    // File Explorer: its windows (class CabinetWClass), since explorer.exe is also the desktop
         public string? Exe;      // the app's executable
         public long CommitBytes; // memory the game holds while paused
+        public List<int> Pids = new(); // its processes when it was last paused (to log how they ended)
         public bool NoFreeze;    // anti-cheat: only muted
         public bool WasFront;    // the game had the screen at least once
         public DateTime ResumedAt = DateTime.MinValue;
@@ -59,6 +60,38 @@ public partial class MainWindow
             : card.Game.NotInstalled ? "Instalar" : "Jogar";
     }
 
+    private bool _background;
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
+
+    /// <summary>
+    /// A game is in front and the launcher only waits behind it: it gives the game the machine. Lower process priority, the controller read half as
+    /// often, no clock tick (nothing is seen), the memory it does not need handed back to Windows, and the look-up of the games rarer.
+    /// Everything is undone the moment the launcher is in front (or its menu opens) again.
+    /// </summary>
+    private void SetBackgroundMode(bool on)
+    {
+        if (_background == on) return;
+        _background = on;
+        try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = on ? System.Diagnostics.ProcessPriorityClass.BelowNormal : System.Diagnostics.ProcessPriorityClass.Normal; }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        _pad.SetBackground(on);
+        if (on)
+        {
+            _clock.Stop();
+            XboxMode.Note("Jogo na frente: o launcher fica em segundo plano (prioridade baixa, leitura do controle mais lenta).");
+            _ = Task.Delay(4000).ContinueWith(_ =>
+            {
+                if (_background) SetProcessWorkingSetSize(System.Diagnostics.Process.GetCurrentProcess().Handle, new IntPtr(-1), new IntPtr(-1));
+            }, TaskScheduler.Default);
+        }
+        else
+        {
+            UpdateClock();
+            _clock.Start();
+        }
+    }
+
     private async Task PollRunsAsync()
     {
         if (_runBusy) return;
@@ -66,7 +99,7 @@ public partial class MainWindow
         try
         {
             var snapshot = _runs.Values.ToList();
-            if (snapshot.Count == 0) { BackgroundPad.SetActive(XboxMode.Active); _runTimer.Stop(); return; }
+            if (snapshot.Count == 0) { SetBackgroundMode(false); BackgroundPad.SetActive(XboxMode.Active); _runTimer.Stop(); return; }
             var open = await Task.Run(() => AreRunsOpen(snapshot));
             var (frontPid, frontPath) = await Task.Run(ForegroundProcess);
             var frontWindow = GetForegroundWindow();
@@ -92,7 +125,8 @@ public partial class MainWindow
                     {
                         _runs.Remove(run.Card.Key); // the game (or app) closed
                         var wake = _lastWake == default ? "nunca" : $"{(DateTime.UtcNow - _lastWake).TotalMinutes:0} min atrás";
-                        XboxMode.Note($"{run.Card.Name} fechou (suspenso={run.Suspended}, aberto há {(DateTime.UtcNow - run.Started).TotalMinutes:0} min, o PC acordou: {wake})");
+                        var resumed = run.ResumedAt == DateTime.MinValue ? "nunca" : $"{(DateTime.UtcNow - run.ResumedAt).TotalMinutes:0} min";
+                        XboxMode.Note($"{run.Card.Name} fechou (suspenso={run.Suspended}, aberto há {(DateTime.UtcNow - run.Started).TotalMinutes:0} min, retomado: {resumed}, o PC acordou: {wake}) — {GameFreeze.ExitInfo(run.Pids)}");
                         if (!run.IsApp) { PlayLog.Finish(run.Card, run.Started); backToLauncher = true; }
                     }
                 }
@@ -109,11 +143,12 @@ public partial class MainWindow
             _gameInFront = inFront.Count > 0;
             _frontRun = inFront.OrderBy(r => r.IsApp).FirstOrDefault(); // a game wins over a launcher of games such as Steam
             UpdatePerfOverlay();
+            SetBackgroundMode(_gameInFront && !launcherFront && _igOverlay is null && !InGameOpen);
             BackgroundPad.SetActive(_runs.Count > 0 || XboxMode.Active); // the controller is read in the background while a game is open
             UpdatePlayButton();
             if (_runs.Count == 0) _runTimer.Stop();
             // every game paused and the launcher in front: nothing changes quickly, so the look-up is rarer (it enumerates every process)
-            var calm = TimeSpan.FromSeconds(_runs.Count > 0 && launcherFront && _runs.Values.All(r => r.Suspended) ? 5 : 1.5);
+            var calm = TimeSpan.FromSeconds(_runs.Count > 0 && launcherFront && _runs.Values.All(r => r.Suspended) ? 5 : _background ? 3 : 1.5);
             if (_runTimer.Interval != calm) _runTimer.Interval = calm;
             if (backToLauncher) { BringLauncherToFront(); _ = RefreshAsync(); } // new last-played and play time
         }
@@ -137,8 +172,9 @@ public partial class MainWindow
             XboxMode.Note("Pausa: som cortado.");
             if (GameFreeze.IsBlocked(folder) || noSuspend) { run.NoFreeze = true; return; }
             run.CommitBytes = GameFreeze.CommitOf(folder);
+            run.Pids = GameFreeze.PidsOf(folder);
             if (!GameFreeze.Suspend(folder)) { run.NoFreeze = true; return; } // the window's process would not freeze: nothing stays half-frozen
-            XboxMode.Note("Pausa: processos congelados.");
+            XboxMode.Note("Pausa: processos congelados — " + GameFreeze.Describe(folder));
             GameFreeze.Trim(folder);
             XboxMode.Note("Pausa: memória liberada.");
         });
@@ -161,9 +197,10 @@ public partial class MainWindow
         {
             GameFreeze.Resume(folder);
             GameFreeze.Mute(folder, false);
+            XboxMode.Note("Retomado: " + GameFreeze.Describe(folder));
             if (!toFront) return;
-            // wait (up to 4 s) for the woken game's window to answer, then give it the screen
-            for (var i = 0; i < 20; i++)
+            // wait (up to 10 s: its memory comes back from the page file first) for the woken game's window to answer, then give it the screen
+            for (var i = 0; i < 50; i++)
             {
                 IntPtr window = IntPtr.Zero;
                 foreach (var p in FindProcesses(folder))

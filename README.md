@@ -85,6 +85,8 @@ Software livre sob a licença MIT. O XenonLauncher só lê as pastas das lojas n
 
 ## Créditos
 
+- Player de trailers: [hls.js](https://github.com/video-dev/hls.js) (Apache-2.0).
+
 Os downloads da Epic usam o [Legendary](https://github.com/legendary-gl/legendary) (GPL-3.0), executado como programa separado. A fonte [Inter](https://github.com/rsms/inter) (SIL Open Font License 1.1) vem junto em `Assets/Fonts`.
 
 ## Licença

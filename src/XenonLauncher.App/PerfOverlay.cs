@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -65,9 +65,12 @@ internal sealed class PerfOverlay : Window
 
     private static string Num(int value, string unit = "%") => value < 0 ? "—" : value + unit;
 
+    private long _topAt;
+
     public void Update(PerfSampler.Snapshot s)
     {
         _last = s;
+        if (Environment.TickCount64 - _topAt > 2000) { _topAt = Environment.TickCount64; WindowFront.KeepOnTop(new WindowInteropHelper(this).Handle); } // a game that went full screen after the counter took the top place
         var fps = s.Fps > 0 ? Math.Round(s.Fps).ToString("0") : "—";
         var items = new List<(string Label, string Value, Brush Color)>();
         switch (_style)

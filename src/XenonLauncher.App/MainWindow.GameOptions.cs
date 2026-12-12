@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
@@ -157,20 +157,14 @@ public partial class MainWindow
         GpArtStatus.Text = "Buscando no SteamGridDB…";
         try
         {
-            var key = card.Key;
-            if (!_gridGameIds.TryGetValue(key, out var gameId))
-                _gridGameIds[key] = gameId = await SteamGridDb.FindGameIdAsync(LibraryService.Web, apiKey, card.Game, cts.Token);
+            // every SteamGridDB game that may be this one is asked until one has this kind of picture (searched by the edited name and the original one)
+            var (gameId, images) = await SteamGridDb.FirstWithImagesAsync(LibraryService.Web, apiKey, card.Game, (id, token) =>
+                kind == ArtKind.Background ? SteamGridDb.GetWideHeroesAsync(LibraryService.Web, apiKey, id, token)
+                : kind == ArtKind.Cover ? SteamGridDb.GetSquareCoversAsync(LibraryService.Web, apiKey, id, token)
+                : SteamGridDb.GetImagesAsync(LibraryService.Web, apiKey, id, kind, token), cts.Token);
             if (cts.IsCancellationRequested) return;
             if (gameId is null) { GpArtStatus.Text = "Este jogo não foi encontrado no SteamGridDB."; return; }
-
-            // Wallpapers: only the 3840x1240 ones (the sharpest size SteamGridDB has); covers keep their own sizes.
-            var images = kind == ArtKind.Background
-                ? await SteamGridDb.GetWideHeroesAsync(LibraryService.Web, apiKey, gameId.Value, cts.Token)
-                : kind == ArtKind.Cover
-                ? await SteamGridDb.GetSquareCoversAsync(LibraryService.Web, apiKey, gameId.Value, cts.Token)
-                : await SteamGridDb.GetImagesAsync(LibraryService.Web, apiKey, gameId.Value, kind, cts.Token);
-            if (cts.IsCancellationRequested) return;
-            GpArtStatus.Text = images.Count == 0 ? (kind == ArtKind.Background ? "Nenhum wallpaper 3840x1240 no SteamGridDB para este jogo." : kind == ArtKind.Cover ? "Nenhuma capa quadrada no SteamGridDB para este jogo." : $"Nenhum item de {what} no SteamGridDB para este jogo.") : $"{images.Count} {what}{(kind == ArtKind.Background ? " 3840x1240" : kind == ArtKind.Cover ? " quadradas" : "")} · escolha uma para usar";
+            GpArtStatus.Text = images.Count == 0 ? (kind == ArtKind.Background ? "Nenhum wallpaper no SteamGridDB para este jogo." : kind == ArtKind.Cover ? "Nenhuma capa quadrada no SteamGridDB para este jogo." : $"Nenhum item de {what} no SteamGridDB para este jogo.") : $"{images.Count} {what} · escolha uma para usar";
             GpArtResults.Children.Clear();
             Button? first = null;
             foreach (var image in images.Take(60))

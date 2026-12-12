@@ -1,4 +1,4 @@
-using System.Net.Http.Headers;
+﻿using System.Net.Http.Headers;
 using System.Text.Json;
 using XenonLauncher.Core.Steam;
 
@@ -16,33 +16,63 @@ public static class SteamGridDb
 {
     private const string Api = "https://www.steamgriddb.com/api/v2";
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int?> Resolved = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<int>> Resolved = new();
 
-    public static async Task<int?> FindGameIdAsync(HttpClient http, string apiKey, Game game, CancellationToken ct = default)
+    public static async Task<int?> FindGameIdAsync(HttpClient http, string apiKey, Game game, CancellationToken ct = default) =>
+        (await FindGameIdsAsync(http, apiKey, game, ct)).Cast<int?>().FirstOrDefault();
+
+    /// <summary>
+    /// The SteamGridDB games that may be this one, best first. A game added by hand has two names: the one the person typed (or edited, "Forza Horizon 6")
+    /// and the one taken from the program ("BFH™"); both are searched, the typed one first, and a result only counts when its title really is that game.
+    /// More than one id can come back (SteamGridDB has "EmulationStation" and "EmulationStation (Program)"), so the caller tries them in order until
+    /// one has the kind of picture it needs.
+    /// </summary>
+    public static async Task<IReadOnlyList<int>> FindGameIdsAsync(HttpClient http, string apiKey, Game game, CancellationToken ct = default)
     {
+        var ids = new List<int>();
         if (game.Source == SteamProvider.ProviderName)
         {
             var json = await GetAsync(http, apiKey, $"{Api}/games/steam/{game.Id}", ct);
-            if (ParseGameId(json) is { } id) return id;
+            if (ParseGameId(json) is { } id) ids.Add(id);
         }
 
-        var name = game.OriginalName ?? game.Name;
-        var memory = game.Source + "|" + name;
-        if (Resolved.TryGetValue(memory, out var known) && known is not null) return known;
+        var names = new List<string>();
+        foreach (var n in new[] { game.Name, game.OriginalName })
+            if (!string.IsNullOrWhiteSpace(n) && !names.Contains(n, StringComparer.OrdinalIgnoreCase)) names.Add(n);
 
-        // Names typed by hand or taken from an .exe rarely match SteamGridDB letter for letter ("ForzaHorizon6", "Forza Horizon 6 - Premium Edition"):
-        // several spellings are tried, and a result only counts when its title really is that game (the same words and the same numbers).
-        int? best = null;
-        List<(int Id, string Name)>? firstResults = null;
-        foreach (var candidate in NameCandidates(name))
+        foreach (var name in names)
         {
-            var found = ParseSearchResults(await GetAsync(http, apiKey, $"{Api}/search/autocomplete/{Uri.EscapeDataString(candidate)}", ct));
-            firstResults ??= found;
-            if (PickMatch(found, candidate) is { } hit) { best = hit; break; }
+            var memory = game.Source + "|" + name;
+            if (Resolved.TryGetValue(memory, out var known) && known is { Count: > 0 }) { foreach (var k in known) if (!ids.Contains(k)) ids.Add(k); continue; }
+
+            // Names typed by hand or taken from an .exe rarely match SteamGridDB letter for letter ("ForzaHorizon6", "Forza Horizon 6 - Premium Edition"):
+            // several spellings are tried.
+            var hits = new List<int>();
+            List<(int Id, string Name)>? firstResults = null;
+            foreach (var candidate in NameCandidates(name))
+            {
+                var found = ParseSearchResults(await GetAsync(http, apiKey, $"{Api}/search/autocomplete/{Uri.EscapeDataString(candidate)}", ct));
+                firstResults ??= found;
+                foreach (var hit in PickMatches(found, candidate)) if (!hits.Contains(hit)) hits.Add(hit);
+            }
+            if (hits.Count == 0 && firstResults is { Count: > 0 } && PickMatch(firstResults, name) is { } loose) hits.Add(loose);
+            if (hits.Count > 0) Resolved[memory] = hits;
+            foreach (var h in hits) if (!ids.Contains(h)) ids.Add(h);
         }
-        if (best is null && firstResults is { Count: > 0 } && PickMatch(firstResults, name) is { } loose) best = loose;
-        if (best is not null) Resolved[memory] = best;
-        return best;
+        return ids;
+    }
+
+    /// <summary>Asks each candidate game in turn and returns the pictures of the first one that has any (and its id).</summary>
+    public static async Task<(int? Id, IReadOnlyList<ArtImage> Images)> FirstWithImagesAsync(HttpClient http, string apiKey, Game game,
+        Func<int, CancellationToken, Task<IReadOnlyList<ArtImage>>> list, CancellationToken ct = default)
+    {
+        var ids = await FindGameIdsAsync(http, apiKey, game, ct);
+        foreach (var id in ids)
+        {
+            var images = await list(id, ct);
+            if (images.Count > 0) return (id, images);
+        }
+        return (ids.Count > 0 ? ids[0] : null, Array.Empty<ArtImage>());
     }
 
     private static readonly System.Text.RegularExpressions.Regex Edition = new(
@@ -112,6 +142,16 @@ public static class SteamGridDb
         return null;
     }
 
+    /// <summary>Every result whose title is exactly the wanted name (several games can share it), then <see cref="PickMatch"/>'s looser choice.</summary>
+    public static IEnumerable<int> PickMatches(IReadOnlyList<(int Id, string Name)> results, string wanted)
+    {
+        var key = Normalize(wanted);
+        if (key.Length == 0) yield break;
+        var exact = results.Where(r => Normalize(r.Name) == key).Select(r => r.Id).ToList();
+        foreach (var id in exact) yield return id;
+        if (exact.Count == 0 && PickMatch(results, wanted) is { } loose) yield return loose;
+    }
+
     public static List<(int Id, string Name)> ParseSearchResults(string? json)
     {
         var list = new List<(int, string)>();
@@ -141,12 +181,25 @@ public static class SteamGridDb
     }
 
     /// <summary>Square covers (1024x1024 and 512x512), still pictures only, best rated first: the tiles of the full-screen mode are square.</summary>
-    public static async Task<IReadOnlyList<ArtImage>> GetSquareCoversAsync(HttpClient http, string apiKey, int gameId, CancellationToken ct = default) =>
-        ParseImages(await GetAsync(http, apiKey, $"{Api}/grids/game/{gameId}?dimensions=1024x1024,512x512&types=static", ct));
+    public static async Task<IReadOnlyList<ArtImage>> GetSquareCoversAsync(HttpClient http, string apiKey, int gameId, CancellationToken ct = default)
+    {
+        var squares = ParseImages(await GetAsync(http, apiKey, $"{Api}/grids/game/{gameId}?dimensions=1024x1024,512x512&types=static", ct));
+        if (squares.Count > 0) return squares;
+        // none still square ones: the animated squares, then any cover (the tile crops it to fill the square)
+        squares = ParseImages(await GetAsync(http, apiKey, $"{Api}/grids/game/{gameId}?dimensions=1024x1024,512x512", ct));
+        return squares.Count > 0 ? squares : ParseImages(await GetAsync(http, apiKey, $"{Api}/grids/game/{gameId}?types=static", ct));
+    }
 
     /// <summary>The widest "heroes" of SteamGridDB (3840x1240, the best wallpaper size they have), still pictures only, best rated first.</summary>
-    public static async Task<IReadOnlyList<ArtImage>> GetWideHeroesAsync(HttpClient http, string apiKey, int gameId, CancellationToken ct = default) =>
-        ParseImages(await GetAsync(http, apiKey, $"{Api}/heroes/game/{gameId}?dimensions=3840x1240&types=static", ct));
+    public static async Task<IReadOnlyList<ArtImage>> GetWideHeroesAsync(HttpClient http, string apiKey, int gameId, CancellationToken ct = default)
+    {
+        var wide = ParseImages(await GetAsync(http, apiKey, $"{Api}/heroes/game/{gameId}?dimensions=3840x1240&types=static", ct));
+        if (wide.Count > 0) return wide;
+        // no 3840x1240 one: the other hero sizes (1920x620, 1600x650), still pictures first, the widest first
+        var any = ParseImages(await GetAsync(http, apiKey, $"{Api}/heroes/game/{gameId}?types=static", ct));
+        if (any.Count == 0) any = ParseImages(await GetAsync(http, apiKey, $"{Api}/heroes/game/{gameId}", ct));
+        return any.OrderByDescending(i => i.Width).ToList();
+    }
 
     /// <summary>Logos that read well on a dark screen (official or white ones), still pictures only, best rated first.</summary>
     public static async Task<IReadOnlyList<ArtImage>> GetLogosAsync(HttpClient http, string apiKey, int gameId, CancellationToken ct = default) =>

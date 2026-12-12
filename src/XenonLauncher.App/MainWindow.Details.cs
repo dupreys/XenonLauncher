@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -125,14 +125,14 @@ public partial class MainWindow
         }
         BuildInfo(card, details);
 
-        var shotsTask = _library.ShotsAsync(card.Game);
-        var trailerTask = _library.TrailerAsync(card.Game);
-        var shots = await shotsTask;
-        if (version != _detailVersion) return;
-        if (shots.Count > 0) BuildGallery(card, shots);
-        var trailer = await trailerTask;
-        if (version != _detailVersion) return;
-        if (trailer is not null) GalleryRow.Children.Insert(0, MakeTrailerTile(trailer)); // right before the first screenshot
+        var media = await _library.MediaAsync(card.Game);
+        if (version != _detailVersion || media is null) return;
+        if (media.Shots.Count > 0) BuildGallery(card, media.Shots);
+        if (media.Trailer is not null)
+        {
+            if (media.Shots.Count == 0) BuildGallery(card, null);
+            GalleryRow.Children.Insert(0, MakeTrailerTile(media.Trailer)); // right before the first screenshot
+        }
     }
 
     // ---- Info card ------------------------------------------------------------------------------------------

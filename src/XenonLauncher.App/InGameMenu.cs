@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -39,6 +39,8 @@ internal sealed class InGameMenu : Window
     private string? _armed;
 
     public IntPtr Handle => new WindowInteropHelper(this).Handle;
+
+    public void KeepOnTop() => WindowFront.KeepOnTop(Handle);
 
     public InGameMenu(GameCard card, bool isApp, DateTime started, IEnumerable<Item> items, double scale, Action<string> choose)
     {

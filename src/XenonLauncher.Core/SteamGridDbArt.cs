@@ -1,4 +1,4 @@
-using System.Net.Http;
+﻿using System.Net.Http;
 using XenonLauncher.Core.Steam;
 
 namespace XenonLauncher.Core;
@@ -63,7 +63,7 @@ public static class SteamGridDbArt
 
         try
         {
-            var appId = await SteamStoreSearch.FindAppIdAsync(http, game.OriginalName ?? game.Name, ct, attempt);
+            var appId = await SteamStoreSearch.FindAppIdAsync(http, game.Name, ct, attempt);
             if (appId is null || !appId.All(char.IsAsciiDigit)) return null;
 
             using var response = await http.GetAsync($"https://cdn.cloudflare.steamstatic.com/steam/apps/{appId}/library_600x900.jpg", HttpCompletionOption.ResponseHeadersRead, ct);
@@ -115,7 +115,7 @@ public static class SteamGridDbArt
 
         try
         {
-            var url = await Wallhaven.FindWallpaperUrlAsync(http, game.OriginalName ?? game.Name, ct);
+            var url = await Wallhaven.FindWallpaperUrlAsync(http, game.Name, ct);
             if (url is null) return null;
 
             using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -159,7 +159,7 @@ public static class SteamGridDbArt
 
         try
         {
-            var appId = await SteamStoreSearch.FindAppIdAsync(http, game.OriginalName ?? game.Name, ct);
+            var appId = await SteamStoreSearch.FindAppIdAsync(http, game.Name, ct);
             if (appId is null) return null;
             var shots = await SteamScreenshots.FetchAsync(http, appId, ct);
             if (shots.Count == 0 || !SteamScreenshots.IsSteamImage(shots[0].Url)) return null;
@@ -196,7 +196,7 @@ public static class SteamGridDbArt
     private const int WideMaxBytes = 30 * 1024 * 1024;
     private static readonly TimeSpan NoneRetry = TimeSpan.FromDays(30);
     /// <summary>"Not found" marks written before the name matching was improved (v1.0.5) are ignored, so those games are searched again.</summary>
-    private static readonly DateTime MarksValidFrom = new(2026, 12, 11, 6, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime MarksValidFrom = new(2026, 12, 12, 17, 0, 0, DateTimeKind.Utc);
     private static bool MarkIsFresh(string marker) =>
         File.Exists(marker) && File.GetLastWriteTimeUtc(marker) > MarksValidFrom && DateTime.UtcNow - File.GetLastWriteTimeUtc(marker) < NoneRetry;
 
@@ -271,9 +271,13 @@ public static class SteamGridDbArt
         var marker = Path.Combine(cacheDir, stem + ".none");
         try
         {
-            var id = await SteamGridDb.FindGameIdAsync(http, apiKey, game, ct);
+            // every SteamGridDB game that may be this one (by the edited name and by the original one) until one has an acceptable picture
             ArtImage? art = null;
-            if (id is not null) art = (await list(id.Value, ct)).FirstOrDefault(i => IsAllowedUrl(i.Url) && accept(i));
+            foreach (var id in await SteamGridDb.FindGameIdsAsync(http, apiKey, game, ct))
+            {
+                art = (await list(id, ct)).FirstOrDefault(i => IsAllowedUrl(i.Url) && accept(i));
+                if (art is not null) break;
+            }
             if (art is null) { Mark(cacheDir, marker); return null; }
 
             using var response = await http.GetAsync(art.Url, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -342,12 +346,15 @@ public static class SteamGridDbArt
 
         try
         {
-            var id = knownGameId ?? await SteamGridDb.FindGameIdAsync(http, apiKey, game, ct);
-            if (id is null) return null;
-
-            var images = await SteamGridDb.GetImagesAsync(http, apiKey, id.Value,
-                kind == StoreArtKind.Cover ? ArtKind.Cover : ArtKind.Background, ct);
-            if (Pick(images, kind) is not { } art) return null;
+            ArtImage? art = null;
+            var ids = knownGameId is { } k ? new List<int> { k } : (await SteamGridDb.FindGameIdsAsync(http, apiKey, game, ct)).ToList();
+            foreach (var id in ids)
+            {
+                var images = await SteamGridDb.GetImagesAsync(http, apiKey, id, kind == StoreArtKind.Cover ? ArtKind.Cover : ArtKind.Background, ct);
+                art = Pick(images, kind);
+                if (art is not null) break;
+            }
+            if (art is null) return null;
 
             using var response = await http.GetAsync(art.Url, HttpCompletionOption.ResponseHeadersRead, ct);
             if (!response.IsSuccessStatusCode) return null;

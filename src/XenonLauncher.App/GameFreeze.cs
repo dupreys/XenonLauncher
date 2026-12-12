@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using NAudio.CoreAudioApi;
@@ -261,6 +261,55 @@ internal static class GameFreeze
         return keep;
     }
 
+
+    // ---- Diagnostics: why does a paused game end? (after Scarlett's FrozenGameTrace) ----------------------------------------------
+    [DllImport("kernel32.dll")] private static extern bool GetExitCodeProcess(IntPtr process, out uint code);
+
+    /// <summary>The process ids of the game now (to find out later how each one ended).</summary>
+    public static List<int> PidsOf(string folder)
+    {
+        var ids = new List<int>();
+        foreach (var p in Targets(folder)) { ids.Add(p.Id); p.Dispose(); }
+        return ids;
+    }
+
+    /// <summary>One line for the log: how many processes are there, how many threads still run (a frozen game has none) and the CPU time they used.</summary>
+    public static string Describe(string folder)
+    {
+        var targets = Targets(folder);
+        if (targets.Count == 0) return "nenhum processo";
+        int threads = 0, running = 0;
+        double cpu = 0;
+        foreach (var p in targets)
+        {
+            try
+            {
+                cpu += p.TotalProcessorTime.TotalSeconds;
+                foreach (System.Diagnostics.ProcessThread t in p.Threads)
+                {
+                    threads++;
+                    if (!(t.ThreadState == System.Diagnostics.ThreadState.Wait && t.WaitReason == System.Diagnostics.ThreadWaitReason.Suspended)) running++;
+                }
+            }
+            catch (Exception) { }
+            finally { p.Dispose(); }
+        }
+        return $"{targets.Count} processo(s), {threads} threads ({running} rodando), CPU {cpu:0.0} s";
+    }
+
+    /// <summary>How the processes of a game that ended finished (exit code), when Windows still lets us read it.</summary>
+    public static string ExitInfo(IEnumerable<int> pids)
+    {
+        var parts = new List<string>();
+        foreach (var pid in pids)
+        {
+            var h = OpenProcess(0x1000, false, pid); // QUERY_LIMITED_INFORMATION
+            if (h == IntPtr.Zero) { parts.Add($"{pid}: sumiu"); continue; }
+            try { parts.Add(GetExitCodeProcess(h, out var code) ? (code == 259 ? $"{pid}: ainda vivo" : $"{pid}: saída 0x{code:X8}") : $"{pid}: ?"); }
+            finally { CloseHandle(h); }
+        }
+        return parts.Count == 0 ? "sem processos conhecidos" : string.Join("; ", parts);
+    }
 
     /// <summary>Mutes (or unmutes) every audio session of the game's processes, on every sound device.</summary>
     public static void Mute(string folder, bool mute)

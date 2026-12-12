@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows.Threading;
 
 namespace XenonLauncher.App;
@@ -109,8 +109,18 @@ public sealed class Gamepad : IDisposable
                 lock (_gate) { _latest = valid ? pad : default; _latestValid = valid; _latestViaXInput = viaXInput; }
             }
             catch (Exception) { /* a driver that misbehaves must not end the reading */ }
-            Thread.Sleep(15);
+            Thread.Sleep(_backgroundMode ? 30 : 15);
         }
+    }
+
+    private volatile bool _backgroundMode;
+
+    /// <summary>A game is in front and the launcher only waits for the Select + Start / Guide shortcut: the controller is read half as often (less CPU taken from the game).</summary>
+    public void SetBackground(bool on)
+    {
+        if (_backgroundMode == on) return;
+        _backgroundMode = on;
+        _timer.Interval = TimeSpan.FromMilliseconds(on ? 60 : 30);
     }
 
     /// <summary>One reading of a controller, whatever API it came from.</summary>

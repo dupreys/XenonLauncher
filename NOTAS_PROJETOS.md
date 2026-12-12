@@ -1,5 +1,21 @@
 # XenonLauncher: notas de versão
 
+## v1.0.6
+- Desempenho com jogo aberto (principalmente no Modo Xbox): quando um jogo está na frente e o launcher só espera atrás dele, entra o "segundo plano": prioridade do processo abaixo do normal, controle lido pela metade da frequência (60 ms / 30 ms), relógio parado, busca de jogos abertos a cada 3 s (antes 1,5 s) e a memória que o launcher não usa devolvida ao Windows. Tudo volta ao normal assim que o launcher ativa, o menu abre ou o jogo fecha.
+- Menu sobre o jogo e contador de FPS em jogos em tela cheia: os dois voltam ao topo (sem tirar o foco do jogo) logo depois de abrir e, no contador, a cada 2 s, para aparecerem também em jogos que entram em tela cheia depois. Em tela cheia exclusiva de verdade (estado 3 do Windows) nenhuma janela de outro programa aparece por cima do jogo: nesse caso o menu abre no painel do launcher (que sempre aparece) e o estado fica no `xbox-mode.log`. Antes o menu ficava invisível com o jogo congelado.
+- LT/RT na Biblioteca: o temporizador que troca a aba rodava em prioridade baixa e podia não disparar enquanto a tela animava (a aba ficava só destacada). Agora roda em prioridade normal, com 130 ms.
+- Modo Xbox: com o atalho de apps abertos (visão de tarefas, Iniciar, app Xbox, Game Bar) na frente, apertar um botão do controle não traz mais o launcher de volta. O launcher só retoma a tela quando o foco foi perdido para algo passageiro (barra de tarefas, aviso). A janela que estava na frente fica no `xbox-mode.log`.
+- Trailer (tela cheia): ao fechar com B o seletor volta para a tile do trailer (antes sumia e era preciso apertar B de novo).
+- Modo desktop, estilo Steam: o wallpaper do cabeçalho agora segue os cantos arredondados do cartão (antes passava da borda).
+- Página de Conquistas (tela cheia): novo resumo no topo com o total de conquistas desbloqueadas, a porcentagem concluída, quantos jogos estão 100% completos e quantos jogos têm conquistas. (A página, com as desbloqueadas recentemente e a lista por jogo, já existia para Steam e Epic.)
+- SteamGridDB para jogos adicionados à mão: a busca usava só o nome original do programa ("BFH™"), não o nome que a pessoa deu ("Forza Horizon 6"). Agora procura pelos dois, o nome editado primeiro. Se o SteamGridDB tiver mais de um jogo com esse nome (ex.: "EmulationStation" e "EmulationStation (Program)"), tenta cada um até achar capa, wallpaper ou logo. A busca na Steam (descrição, capturas) também usa o nome editado primeiro.
+- Sem capa quadrada estática, usa as animadas e depois qualquer capa; sem wallpaper 3840×1240, usa os outros tamanhos (o mais largo primeiro). As marcas de "não encontrado" antigas são ignoradas para o launcher tentar de novo.
+- Trailers corrigidos: a Steam não oferece mais o mp4 (só streams HLS/DASH), por isso nenhum trailer aparecia. O player em tela cheia agora usa o WebView2 do Windows com o hls.js (incluído em Assets, licença Apache-2.0), como o Scarlett. A tile do trailer mostra só o pôster (sem prévia animada). Controles iguais: A pausa, ◀ ▶ ±10 s, B fecha.
+- Descrição, capturas de tela e trailer para jogos que não são da Steam: o launcher acha o jogo pelo nome exato na Steam; se não estiver lá (ex.: Forza Horizon, exclusivos da Epic/GOG, jogos adicionados à mão), usa a página da Microsoft Store/Xbox (capturas e trailer) e depois a da GOG (capturas e texto).
+- Quick Resume mais robusto: ao acordar o PC, o jogo pausado fica descongelado (mudo) até a rede voltar (até 25 s) mais 6 s, para ver a volta da rede e do controle com o jogo rodando, e só então é congelado de novo. Antes eram só 8 s fixos.
+- Quick Resume: ao continuar um jogo, o launcher espera até 10 s (antes 4 s) a janela responder antes de trazê-la à frente (a memória volta do arquivo de paginação).
+- Diagnóstico no `xbox-mode.log`: ao pausar, acordar, retomar e quando um jogo fecha, registra processos, threads ainda rodando, CPU usada, tempo desde a retomada/acordada e o código de saída de cada processo. Serve para descobrir por que um jogo fecha sozinho depois do sono.
+
 ## v1.0.5
 - Modo desktop, estilo Steam: a capa e o nome do jogo ficam por cima do wallpaper, como na Vitrine (com sombra para leitura).
 - Desempenho (desktop): a checagem de jogos abertos usa uma única leitura da lista de processos e roda a cada 3 s.

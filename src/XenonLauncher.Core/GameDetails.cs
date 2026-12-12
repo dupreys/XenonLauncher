@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using XenonLauncher.Core.Epic;
 using XenonLauncher.Core.Steam;
@@ -70,12 +70,10 @@ public static class GameInfo
         }
         if (found?.Description is null)
         {
-            var steamId = await SteamStoreSearch.FindAppIdAsync(http, game.OriginalName ?? game.Name, cancellationToken);
-            if (steamId is null && game.OriginalName is not null && game.OriginalName != game.Name)
-                steamId = await SteamStoreSearch.FindAppIdAsync(http, game.Name, cancellationToken);
-            if (steamId is not null &&
-                ParseSteamStore(await GetStringOrNull(http, $"https://store.steampowered.com/api/appdetails?appids={steamId}&l={language}", cancellationToken), steamId) is { } fromSteam)
-                found = found is null ? fromSteam : fromSteam with { Developer = found.Developer ?? fromSteam.Developer };
+            // the same record the screenshots come from: Steam by exact name, else the Xbox / Microsoft Store page, else GOG's
+            var record = await StoreMedia.FindAsync(http, game, Loc.Language, cancellationToken);
+            if (record is { Description: not null })
+                found = new GameDetails { Description = record.Description, Developer = found?.Developer ?? record.Developer };
         }
 
         var result = found ?? new GameDetails();

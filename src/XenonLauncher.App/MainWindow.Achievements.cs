@@ -1,9 +1,10 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using XenonLauncher.Core.Epic;
@@ -102,6 +103,29 @@ public partial class MainWindow
         foreach (var c in games) if (known.TryGetValue(c.Key, out var s)) c.SetAchievements(s.Unlocked, s.Total);
 
         AchContent.Children.Add(new TextBlock { Text = "A abre as conquistas do jogo  ·  B volta  ·  LB / RB trocam de página", FontSize = 17, Foreground = (Brush)FindResource("TextMuted"), Margin = new Thickness(2, 0, 0, 0) });
+
+        // totals over all the games that are known to have achievements
+        var counted = games.Where(c => known.TryGetValue(c.Key, out var k) && k.Total > 0).Select(c => known[c.Key]).ToList();
+        if (counted.Count > 0)
+        {
+            var unlockedAll = counted.Sum(k => k.Unlocked);
+            var totalAll = counted.Sum(k => k.Total);
+            var completed = counted.Count(k => k.Unlocked >= k.Total);
+            var percent = totalAll == 0 ? 0 : unlockedAll * 100 / totalAll;
+            var summary = new UniformGrid { Columns = 4, Margin = new Thickness(0, 14, 0, 6) };
+            void Tile(string value, string label)
+            {
+                var box = new StackPanel();
+                box.Children.Add(new TextBlock { Text = value, FontSize = 40, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("Text") });
+                box.Children.Add(new TextBlock { Text = XenonLauncher.Core.AppTexts.T(label), FontSize = 17, Foreground = (Brush)FindResource("TextMuted") });
+                summary.Children.Add(new Border { Child = box, Padding = new Thickness(22, 14, 22, 14), Margin = new Thickness(0, 0, 12, 0), CornerRadius = new CornerRadius(18), Background = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)) });
+            }
+            Tile($"{unlockedAll:N0}", "conquistas desbloqueadas");
+            Tile($"{percent}%", "concluído no total");
+            Tile(completed.ToString(), completed == 1 ? "jogo 100% completo" : "jogos 100% completos");
+            Tile(counted.Count.ToString(), counted.Count == 1 ? "jogo com conquistas" : "jogos com conquistas");
+            AchContent.Children.Add(summary);
+        }
 
         // latest unlocks (from the lists kept on disk)
         var recent = new List<(GameCard Card, Achievement Item)>();

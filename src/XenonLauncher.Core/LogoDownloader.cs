@@ -1,4 +1,4 @@
-using System.Net.Http;
+﻿using System.Net.Http;
 using XenonLauncher.Core.Steam;
 
 namespace XenonLauncher.Core;
@@ -68,15 +68,18 @@ public static class LogoDownloader
         if (Cached(cacheDir, game) is { } existing) return existing;
         try
         {
-            var id = knownGameId ?? await SteamGridDb.FindGameIdAsync(http, apiKey, game, ct);
-            if (id is null) return null;
-
-            var images = await SteamGridDb.GetImagesAsync(http, apiKey, id.Value, ArtKind.Logo, ct);
-            var best = images
-                .Where(i => SteamGridDbArt.IsAllowedUrl(i.Url) && i.Url.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(i => i.Height > 0 && i.Width >= i.Height ? 1 : 0)
-                .ThenByDescending(i => i.Width)
-                .FirstOrDefault();
+            ArtImage? best = null;
+            var ids = knownGameId is { } k ? new List<int> { k } : (await SteamGridDb.FindGameIdsAsync(http, apiKey, game, ct)).ToList();
+            foreach (var id in ids)
+            {
+                var images = await SteamGridDb.GetImagesAsync(http, apiKey, id, ArtKind.Logo, ct);
+                best = images
+                    .Where(i => SteamGridDbArt.IsAllowedUrl(i.Url) && i.Url.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(i => i.Height > 0 && i.Width >= i.Height ? 1 : 0)
+                    .ThenByDescending(i => i.Width)
+                    .FirstOrDefault();
+                if (best is not null) break;
+            }
             return best is null ? null : await SaveAsync(http, best.Url, CachePath(cacheDir, game), ct);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)

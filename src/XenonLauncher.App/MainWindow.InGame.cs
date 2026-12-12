@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
@@ -57,7 +57,9 @@ public partial class MainWindow
         _igOverlay = overlay;
         if (!run.IsApp) _ = FillMenuAchievementsAsync(overlay, run.Card); // after _igOverlay is set: a cached answer used to be dropped as "menu closed"
         UpdatePerfOverlay(); // the menu is on: the counters step aside
-        try { overlay.Show(); }
+        var fullscreenState = WindowFront.FullscreenState();
+        XboxMode.Note($"Menu sobre o jogo: estado de tela cheia do Windows = {fullscreenState} (3 = tela cheia exclusiva)");
+        try { overlay.Show(); overlay.KeepOnTop(); }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             XboxMode.Log("Não consegui abrir o menu sobre o jogo: " + ex.Message);
@@ -71,9 +73,11 @@ public partial class MainWindow
         // As in the Scarlett launcher: the menu is shown first, and only when it is really on screen the game is frozen and muted.
         await Task.Delay(120);
         if (!ReferenceEquals(_igOverlay, overlay)) return; // closed meanwhile
-        if (!overlay.IsVisible)
+        overlay.KeepOnTop();
+        if (!overlay.IsVisible || WindowFront.FullscreenState() == 3)
         {
-            // The overlay did not make it to the screen (exclusive full screen): the launcher's own panel takes its place.
+            // The overlay cannot be drawn over a game in real (exclusive) full screen (IsVisible is true even then: the window exists, the game just covers it):
+            // the launcher's own panel takes its place, which is always seen.
             XboxMode.Log("O menu sobre o jogo não apareceu: usando o painel do launcher.");
             _igOverlay = null;
             overlay.Close();

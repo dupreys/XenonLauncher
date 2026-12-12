@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
@@ -162,14 +162,12 @@ public partial class DesktopWindow
             status.Text = AppTexts.T("Buscando no SteamGridDB…");
             try
             {
-                if (!_gridIds.TryGetValue(card.Key, out var id))
-                    _gridIds[card.Key] = id = await SteamGridDb.FindGameIdAsync(LibraryService.Web, apiKey, card.Game, my.Token);
+                var (id, images) = await SteamGridDb.FirstWithImagesAsync(LibraryService.Web, apiKey, card.Game, (gameId, token) =>
+                    kind == ArtKind.Background ? SteamGridDb.GetWideHeroesAsync(LibraryService.Web, apiKey, gameId, token)
+                    : kind == ArtKind.Cover ? SteamGridDb.GetSquareCoversAsync(LibraryService.Web, apiKey, gameId, token)
+                    : SteamGridDb.GetImagesAsync(LibraryService.Web, apiKey, gameId, kind, token), my.Token);
                 if (my.IsCancellationRequested) return;
                 if (id is null) { status.Text = AppTexts.T("Este jogo não foi encontrado no SteamGridDB."); return; }
-                var images = kind == ArtKind.Background ? await SteamGridDb.GetWideHeroesAsync(LibraryService.Web, apiKey, id.Value, my.Token)
-                    : kind == ArtKind.Cover ? await SteamGridDb.GetSquareCoversAsync(LibraryService.Web, apiKey, id.Value, my.Token)
-                    : await SteamGridDb.GetImagesAsync(LibraryService.Web, apiKey, id.Value, kind, my.Token);
-                if (my.IsCancellationRequested) return;
                 status.Text = images.Count == 0 ? AppTexts.T("Nenhuma imagem encontrada no SteamGridDB para este jogo.") : $"{images.Count} {AppTexts.T(what)} · " + AppTexts.T("escolha uma para usar");
                 foreach (var art in images.Take(60)) tiles.Children.Add(MakeTile(art, kind, status, UpdateReset, card));
             }

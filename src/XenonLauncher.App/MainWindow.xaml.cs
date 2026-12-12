@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.IO;
 using System.Diagnostics;
 using System.Windows;
@@ -101,6 +101,7 @@ public partial class MainWindow : Window
         _clock.Start();
         // Coming back to the launcher (after a game, or after Steam/Epic) reads the library again, at most every 20 seconds.
         Deactivated += (_, _) => _deactivatedAt = DateTime.UtcNow;
+        Activated += (_, _) => SetBackgroundMode(false); // the launcher is in front again: full speed at once
         Activated += (_, _) =>
         {
             // A brief loss of focus (the taskbar flashing, a notification) is not "coming back": only a real absence reads the library again.
@@ -743,7 +744,7 @@ public partial class MainWindow : Window
         if (current < 0) current = tabs.IndexOf(_tabBeforeSearch is "Search" ? "Installed" : _tabBeforeSearch); // coming from the search: continue from the tab it left
         _pendingTab = tabs[(Math.Max(0, current) + delta + tabs.Count) % tabs.Count];
         HighlightTab(_pendingTab); // at once and cheap; the page itself is rebuilt once the presses stop
-        _tabTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(170) };
+        _tabTimer ??= new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(130) }; // Normal: a Background timer starves while the screen animates and the tab never changed
         _tabTimer.Tick -= OnTabTimer;
         _tabTimer.Tick += OnTabTimer;
         _tabTimer.Stop();
@@ -803,7 +804,11 @@ public partial class MainWindow : Window
         {
             // Focus stolen for a moment (taskbar, notification) with no game running: take it back instead of going deaf.
             if (_runs.Count == 0 && WindowState != WindowState.Minimized && (DateTime.UtcNow - _deactivatedAt).TotalSeconds < 6)
+            {
+                // the task view, Start, Xbox app or Game Bar opened on purpose: the controller belongs to it, the launcher stays behind
+                if (WindowFront.ForegroundIsSystemOverlay(out var sysWindow)) { XboxMode.LogOnce("overlay-" + sysWindow, "Janela do sistema na frente (" + sysWindow + "): o launcher não toma a tela de volta."); return; }
                 Dispatcher.BeginInvoke(new Action(() => { Activate(); WindowFront.BringToFront(new System.Windows.Interop.WindowInteropHelper(this).Handle); }));
+            }
             return; // a game in front keeps its own controller input
         }
         if (_gameInFront && !InGameOpen) return; // the launcher is only "active" for Windows; the screen belongs to the game

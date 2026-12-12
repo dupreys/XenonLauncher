@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net.Http;
 using XenonLauncher.Core;
 using XenonLauncher.Core.Epic;
@@ -60,25 +60,10 @@ internal sealed class LibraryService
         catch (Exception) { return new GameDetails(); } // offline or a changed page: the screen simply shows less
     }
 
-    /// <summary>Official Steam screenshots of the game (found by name for games from other stores).</summary>
-    public async Task<IReadOnlyList<ArtImage>> ShotsAsync(Game game)
+    /// <summary>Screenshots and trailer of the game: its Steam page (found by name for other stores), else the Xbox / Microsoft Store page, else GOG's.</summary>
+    public async Task<StoreRecord?> MediaAsync(Game game)
     {
-        try
-        {
-            var id = game.Source == SteamProvider.ProviderName ? game.Id : await SteamStoreSearch.FindAppIdAsync(Http, game.OriginalName ?? game.Name);
-            return id is null ? Array.Empty<ArtImage>() : await SteamScreenshots.FetchAsync(Http, id);
-        }
-        catch (Exception) { return Array.Empty<ArtImage>(); }
-    }
-
-    /// <summary>The trailer of the Steam store page of the game, when it has one.</summary>
-    public async Task<GameTrailer?> TrailerAsync(Game game)
-    {
-        try
-        {
-            var id = game.Source == SteamProvider.ProviderName ? game.Id : await SteamStoreSearch.FindAppIdAsync(Http, game.OriginalName ?? game.Name);
-            return id is null ? null : await SteamTrailers.FetchAsync(Http, id);
-        }
+        try { return await StoreMedia.FindAsync(Http, game, Loc.Language); }
         catch (Exception) { return null; }
     }
 
