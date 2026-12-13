@@ -140,6 +140,19 @@
         </Style.Triggers>
     </Style>
 
+    <!-- Console look: the name of the page is always shown, as a tab of the top bar -->
+    <Style x:Key="DockLabelTab" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{Binding FontFamily, RelativeSource={RelativeSource AncestorType=Window}}"/>
+        <Setter Property="FontSize" Value="26"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <!-- Hub look: the side rail only has icons -->
+    <Style x:Key="DockLabelHidden" TargetType="TextBlock">
+        <Setter Property="Visibility" Value="Collapsed"/>
+    </Style>
+
     <!-- Top bar page (text): white when open with a green line, a pill when it has the focus -->
     <Style x:Key="NavText" TargetType="ToggleButton">
         <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
@@ -643,6 +656,60 @@
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetName="Frame" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.24"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
                                         <DoubleAnimation Storyboard.TargetName="Frame" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.24"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Console look: square tile of the shelf. The tile in focus grows over its own space (the others stay where they are), the names are shown below the shelf -->
+    <Style x:Key="ShelfTile" TargetType="Button">
+        <Setter Property="Margin" Value="0,0,30,0"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Frame" Width="170" Height="170" CornerRadius="26" Background="{StaticResource Surface}" BorderThickness="4" BorderBrush="Transparent" RenderTransformOrigin="0.5,0">
+                        <Border.RenderTransform><ScaleTransform x:Name="Zoom" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
+                        <Grid local:Round.Radius="22" Background="{Binding PlaceholderBrush}">
+                            <TextBlock Text="{Binding Initial}" FontSize="64" FontWeight="Bold" Foreground="#E6FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Image Source="{Binding Cover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="LowQuality"/>
+                            <Border Visibility="{Binding DimVisibility}" Background="#A006080C" IsHitTestVisible="False"/>
+                            <StackPanel HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10,0,10,10" IsHitTestVisible="False">
+                                <Border Visibility="{Binding PausedVisibility}" Background="#E6B8860B" CornerRadius="8" Padding="9,3" HorizontalAlignment="Left">
+                                    <TextBlock Text="{Binding PausedText}" FontSize="13" FontWeight="Bold" Foreground="White"/>
+                                </Border>
+                                <Border Visibility="{Binding OpenVisibility}" Background="#E61E8E4E" CornerRadius="8" Padding="9,3" HorizontalAlignment="Left">
+                                    <TextBlock Text="{Binding OpenText}" FontSize="13" FontWeight="Bold" Foreground="White"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="&#xE735;" Style="{StaticResource Icon}" FontSize="22" Foreground="#FFD84D" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0"
+                                       Visibility="{Binding FavoriteVisibility}"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="White"/>
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Zoom" Storyboard.TargetProperty="ScaleX" To="1.24" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="Zoom" Storyboard.TargetProperty="ScaleY" To="1.24" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Zoom" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.14"/>
+                                        <DoubleAnimation Storyboard.TargetName="Zoom" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.14"/>
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>

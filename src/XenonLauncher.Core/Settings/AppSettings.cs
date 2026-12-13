@@ -107,6 +107,9 @@ public sealed class AppSettings
     /// <summary>Where open and paused games show on Home: "Strip" (own strip above Recentes) or "Row" (at the start of Recentes).</summary>
     public string QuickResumePlace { get; set; } = "Strip";
 
+    /// <summary>Look of the full-screen Home: "Classic" (big title over the art), "Hub" (side rail, hero card and info cards) or "Console" (tabs on top, shelf of games and cards below).</summary>
+    public string HomeLook { get; set; } = "Classic";
+
     /// <summary>Games ("Source:Id") that are never frozen: they are only muted while the launcher is in front.</summary>
     public List<string> NoSuspend { get; set; } = new();
 
@@ -286,6 +289,7 @@ public sealed class AppSettings
         if (InGameMenuShortcut is not ("SelectStart" or "Guide")) InGameMenuShortcut = "SelectStart";
         QuickResumeReserveGb = Math.Clamp(QuickResumeReserveGb, 2, 32);
         if (QuickResumePlace is not ("Strip" or "Row")) QuickResumePlace = "Strip";
+        if (HomeLook is not ("Classic" or "Hub" or "Console")) HomeLook = "Classic";
         NoSuspend = (NoSuspend ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct(StringComparer.Ordinal).ToList();
         LaunchOptions = (LaunchOptions ?? new()).Where(p => !string.IsNullOrWhiteSpace(p.Key) && !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => new string(p.Value.Where(c => !char.IsControl(c)).ToArray()).Trim(), StringComparer.Ordinal);
         PlayRecords ??= new();

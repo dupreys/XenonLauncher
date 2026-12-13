@@ -28,6 +28,26 @@ internal sealed class DesktopControls
 
     public bool Active { get; private set; }
 
+    // Start, Search, the notification centre, the Xbox app and Game Bar read the controller by themselves: while one of them is in front the
+    // left stick, the D-pad, A and B are left to Windows (acting on them too would click and move twice). The pointer still follows the real mouse.
+    private long _overlayAt;
+    private bool _overlay;
+
+    private bool SystemOverlayInFront()
+    {
+        var now = Environment.TickCount64;
+        if (now - _overlayAt < 250) return _overlay; // asking Windows for the front window's process every poll would be wasteful
+        _overlayAt = now;
+        var overlay = WindowFront.ForegroundIsSystemOverlay(out var what);
+        if (overlay != _overlay)
+        {
+            _overlay = overlay;
+            XboxMode.Note(overlay ? $"Modo mouse: janela do sistema na frente ({what}); o analógico, o direcional, A e B ficam com o Windows." : "Modo mouse: de volta ao controle total.");
+            if (overlay) { ReleaseButtons(); _fx = _fy = 0; }
+        }
+        return _overlay;
+    }
+
     /// <summary>Raised with the new state after Select + R3.</summary>
     public event Action<bool>? Changed;
 
@@ -65,6 +85,7 @@ internal sealed class DesktopControls
         _select = s.Select;
         if (!Active) return;
         if (GetCursorPos(out var shown)) _pointer?.MoveTo(shown.X, shown.Y); // follows the real mouse too
+        if (SystemOverlayInFront()) { _last = 0; return; }
         var now = Environment.TickCount64;
         var dt = _last == 0 ? 0.03f : Math.Min(0.1f, (now - _last) / 1000f);
         _last = now;
@@ -96,6 +117,7 @@ internal sealed class DesktopControls
     private void OnButton(GamepadButton button)
     {
         if (!Active) return;
+        if (button is GamepadButton.Up or GamepadButton.Down or GamepadButton.Left or GamepadButton.Right && SystemOverlayInFront()) return;
         switch (button)
         {
             case GamepadButton.Up: Key(0x26, true); break;

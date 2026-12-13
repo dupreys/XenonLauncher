@@ -263,7 +263,7 @@ public partial class MainWindow : Window
         var next = recent.Skip(1).Take(3).ToList();
         foreach (var c in next) c.EnsureCoverLoaded();
         var row = recent.Take(14).ToList();
-        if (Cfg.QuickResumePlace == "Row")
+        if (InRowPlace)
         {
             var live = LiveCards();
             if (live.Count > 0) row = live.Concat(row.Where(c => !live.Contains(c))).Take(Math.Max(14, live.Count)).ToList();
@@ -286,6 +286,7 @@ public partial class MainWindow : Window
         }
 
         if (_page == "Library") ApplyLibraryView();
+        QueueHomePanels();
     }
 
     private void SetHero(GameCard? card)
@@ -295,7 +296,7 @@ public partial class MainWindow : Window
         _hero = card;
         HeroButton.Visibility = Visibility.Collapsed; // the Home has no buttons: A on a cover opens the game, Start plays it
         HeroEmpty.Visibility = card is null ? Visibility.Visible : Visibility.Collapsed;
-        if (card is null) return;
+        if (card is null) { SyncHeroLayers(); return; }
         card.PropertyChanged += OnHeroChanged;
         card.EnsureWideLoaded();
         card.EnsureCoverLoaded();
@@ -306,6 +307,7 @@ public partial class MainWindow : Window
         HeroImage.Source = card.Wide ?? card.Cover;
         UpdateHeroMeta(card);
         ApplyHeroLook(HeroImage.Source, changed);
+        SyncHeroLayers();
     }
 
     /// <summary>The logo replaces the title when the game has one that loaded; otherwise the name stays as text.</summary>
@@ -314,8 +316,9 @@ public partial class MainWindow : Window
         var logo = card.Logo;
         HeroLogo.Source = logo;
         HeroLogo.Visibility = logo is null ? Visibility.Collapsed : Visibility.Visible;
-        HeroTitle.Visibility = logo is null ? Visibility.Visible : Visibility.Collapsed;
+        HeroTitle.Visibility = logo is null && !card.LogoPending ? Visibility.Visible : Visibility.Collapsed; // no name flashing before a logo that is on its way
         System.Windows.Automation.AutomationProperties.SetName(HeroLogo, card.Name);
+        SyncHeroLayers();
     }
 
     private void OnHeroChanged(object? sender, PropertyChangedEventArgs e)
@@ -325,6 +328,7 @@ public partial class MainWindow : Window
         {
             HeroImage.Source = card.Wide ?? card.Cover;
             ApplyHeroLook(HeroImage.Source, false);
+            SyncHeroLayers();
         }
         else if (e.PropertyName == nameof(GameCard.Logo)) UpdateHeroLogo(card);
         else if (e.PropertyName is nameof(GameCard.LastPlayedText) or nameof(GameCard.AchText)) UpdateHeroMeta(card);
@@ -806,7 +810,8 @@ public partial class MainWindow : Window
             if (_runs.Count == 0 && WindowState != WindowState.Minimized && (DateTime.UtcNow - _deactivatedAt).TotalSeconds < 6)
             {
                 // the task view, Start, Xbox app or Game Bar opened on purpose: the controller belongs to it, the launcher stays behind
-                if (WindowFront.ForegroundIsSystemOverlay(out var sysWindow)) { XboxMode.LogOnce("overlay-" + sysWindow, "Janela do sistema na frente (" + sysWindow + "): o launcher não toma a tela de volta."); return; }
+                // (and also File Explorer or any other window the person opened): only the desktop, the taskbar or nothing in front give the screen back
+                if (!WindowFront.ForegroundIsShellOrNone(out var sysWindow)) { XboxMode.LogOnce("fg-" + sysWindow, "Outra janela na frente (" + sysWindow + "): o launcher não toma a tela de volta."); return; }
                 Dispatcher.BeginInvoke(new Action(() => { Activate(); WindowFront.BringToFront(new System.Windows.Interop.WindowInteropHelper(this).Handle); }));
             }
             return; // a game in front keeps its own controller input
@@ -868,7 +873,11 @@ public partial class MainWindow : Window
                 case GamepadButton.X: ToggleFavorite(); break;
                 case GamepadButton.Start: PlayFocused(); break;
                 case GamepadButton.Select: TogglePanel("Power"); break;
-                case GamepadButton.Y: OpenSearch(keyboard: true); break;
+                case GamepadButton.Y:
+                    // on a game that is running (not frozen yet) Y pauses it into Quick Resume; everywhere else it searches
+                    if (FocusedLiveRun() is { Suspended: false, NoFreeze: false } running) _ = PauseLiveRunAsync(running);
+                    else OpenSearch(keyboard: true);
+                    break;
                 case GamepadButton.LeftShoulder: if (SettingsPage.Visibility != Visibility.Visible) StepPage(-1); break;
                 case GamepadButton.RightShoulder: if (SettingsPage.Visibility != Visibility.Visible) StepPage(+1); break;
                 case GamepadButton.LeftTrigger: if (SettingsPage.Visibility != Visibility.Visible) StepTab(-1); break;

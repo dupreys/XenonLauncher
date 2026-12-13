@@ -40,6 +40,7 @@ public partial class MainWindow
         if (card.AchText.Length > 0) parts.Add(card.AchText);
         parts.Add(card.SourceLabel);
         HeroMeta.Text = string.Join("  ·  ", parts);
+        SyncHeroLayers();
     }
 
     /// <summary>

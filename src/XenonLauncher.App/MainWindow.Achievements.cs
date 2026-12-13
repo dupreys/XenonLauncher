@@ -31,7 +31,7 @@ public partial class MainWindow
         return _achSum ??= new();
     }
 
-    private void SetAchSummary(string key, DesktopWindow.AchCount value) { var all = AchSummaries(); lock (all) all[key] = value; }
+    private void SetAchSummary(string key, DesktopWindow.AchCount value) { var all = AchSummaries(); lock (all) all[key] = value; QueueHomePanels(); }
 
     private void SaveAchSummaries()
     {

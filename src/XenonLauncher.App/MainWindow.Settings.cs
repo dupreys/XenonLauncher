@@ -100,6 +100,7 @@ public partial class MainWindow
     {
         ApplyMouseMode();
         ApplyAccent();
+        ApplyHomeStyle();
         Clock.Visibility = ClockDivider.Visibility = Cfg.ShowClock ? Visibility.Visible : Visibility.Collapsed;
         UpdateClock();
         ShowHints();
@@ -401,6 +402,13 @@ public partial class MainWindow
     /// <summary>Aparência: size, clock, hints, sounds and colours.</summary>
     private void BuildLook()
     {
+        AddRow("Visual da tela inicial", "Clássico: título grande sobre a arte do jogo. Hub: trilho de ícones, cartão do jogo e cards de conquistas e da semana. Console: abas no topo, prateleira de jogos e cards. Troca na hora.", Text(HomeLookName(Cfg.HomeLook)), () =>
+        {
+            Cfg.HomeLook = HomeLooks[(Array.IndexOf(HomeLooks, Cfg.HomeLook) + 1) % HomeLooks.Length];
+            App.Store.Save(Cfg);
+            ApplyHomeStyle();
+            Rebuild(_rowIndex);
+        });
         AddRow("Escala da interface", "Tamanho de textos, menus e cards: 100% para monitores pequenos, 200% para TV. ◀ ▶ ajusta.", Text(Cfg.UiScale + "%"), () => StepUiScale(Cfg.UiScale >= 200 ? -100 : 10));
         ((Button)SetRows.Children[^1]).Tag = "uiscale";
         AddRow("Cor de destaque", "A cor dos botões, do foco e dos brilhos. O azul é o padrão.", AccentSwatch(), () =>
@@ -440,6 +448,7 @@ public partial class MainWindow
         Toggle("Quick Resume", "Ao voltar ao launcher, o jogo aberto é pausado (congelado e sem som) e fica em Jogos abertos até você continuar.", () => Cfg.QuickResume, v => Cfg.QuickResume = v);
         if (Cfg.QuickResume)
         {
+            if (!NewLook) // Hub and Console always show the open games at the start of Recentes
             AddRow("Onde ficam os jogos abertos", "Faixa própria acima de Recentes, ou no começo da linha de Recentes.", Text(Cfg.QuickResumePlace == "Row" ? "Em Recentes" : "Faixa própria"), () =>
             {
                 Cfg.QuickResumePlace = Cfg.QuickResumePlace == "Row" ? "Strip" : "Row";

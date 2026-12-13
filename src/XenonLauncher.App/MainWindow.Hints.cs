@@ -34,7 +34,7 @@ public partial class MainWindow
         AddHint("Start", "Jogar");
         AddHint("B", "Voltar");
         AddHint("X", FocusedLiveRun() is not null ? "Fechar jogo" : "Favoritar");
-        AddHint("Y", "Pesquisar");
+        AddHint("Y", FocusedLiveRun() is { Suspended: false, NoFreeze: false } ? "Pausar" : "Pesquisar");
         AddHint("LB", "", "RB", "Páginas");
         if (_page is "Library" or "Store") AddHint("LT", "", "RT", "Trocar de aba");
         AddHint("Select", "Menu");

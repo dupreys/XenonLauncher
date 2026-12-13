@@ -1,4 +1,22 @@
-# XenonLauncher: notas de versão
+﻿# XenonLauncher: notas de versão
+
+## v1.0.7
+- Modo mouse (Select + R3): com Iniciar, Pesquisa, central de notificações, app Xbox ou Game Bar na frente, o analógico esquerdo, o direcional, A e B ficam com o Windows (que já usa o controle nessas telas), em vez de o launcher também mover o ponteiro, clicar e mandar setas, o que fazia tudo acontecer em dobro. O ponteiro continua seguindo o mouse real, e Y, X, Start e LB/RB seguem funcionando. Volta ao controle total quando a janela do sistema fecha; as trocas são anotadas no xbox-mode.log (ideia do Scarlett 0.2.6).
+- Home: em um jogo aberto que ainda não está pausado (ex.: rodando atrás do launcher), Y pausa o jogo no Quick Resume (a dica "Y Pausar" só aparece nesses casos, como "X Fechar jogo"). Em qualquer outro tile o Y continua pesquisando. Como o launcher já pausa o jogo sozinho ao ficar na frente, na maioria dos casos o Y segue sendo Pesquisar.
+- Home: o nome do jogo não aparece mais em texto por um instante antes do logo. Se o jogo tem um logo no disco que ainda está sendo lido, o nome espera; ele só aparece se o jogo não tem logo ou se a leitura falhou. Vale para os três visuais (Clássico, Hub e Console).
+- SteamGridDB: todas as buscas de capa, wallpaper, logo e ícone excluem arte adulta, de piada e com flashes (epilepsia), e wallpapers desfocados são ignorados (ideia do Scarlett 0.2.6).
+- Console: o card do meio agora mostra as conquistas do jogo selecionado (desbloqueadas / total, barra e %), e o card da direita virou **Últimas atualizações**: os últimos posts da Steam sobre o jogo em foco (notas de patch/anúncios, com a data). Jogos de outras lojas são achados na Steam pelo nome. Cache em memória; sem rede ou sem posts mostra um aviso.
+- Console: o logotipo do jogo (quando existe) aparece no lugar do nome, embaixo da prateleira.
+- Modo Xbox: o launcher só toma a tela de volta ao apertar um botão do controle quando nada está na frente, ou só a área de trabalho, a barra de tarefas ou uma notificação. Qualquer outra janela (apps abertos/visão de tarefas, Explorador de Arquivos, apps abertos de propósito) fica com o controle e o launcher não volta sozinho. O motivo é anotado uma vez no `xbox-mode.log` ("Outra janela na frente (classe / processo)").
+- Hub: o card de Conquistas agora segue o jogo selecionado (anel com o %, desbloqueadas / total); o card "Últimos 7 dias" continua só no Hub.
+- Hub: o layout agora é fluido. O cartão do jogo e os cards ao lado dividem a altura que sobra (em colunas/linhas proporcionais) e os tiles de Recentes crescem ou encolhem com a altura da tela, então ele fica bom em qualquer escala da interface e resolução (antes as medidas eram fixas para 200%).
+- Console: o jogo selecionado na prateleira agora cresce por cima do próprio espaço (zoom), sem empurrar os jogos da direita.
+- Tela cheia: nova opção **Visual da tela inicial** em Configurações > Aparência, com três visuais que trocam na hora: **Clássico** (o de sempre), **Hub** e **Console**.
+- Hub: trilho vertical de ícones à esquerda no lugar do dock, cartão grande do jogo em foco (arte, logo ou nome, detalhes e "Start para jogar"), card de Conquistas (anel com o % de todos os jogos lidos, total desbloqueado e jogos 100% completos), card dos últimos 7 dias (horas e barras por dia) e a linha de Recentes embaixo. As outras páginas ganham margem para o trilho.
+- Console: as páginas viram abas de texto no topo (no lugar do logo), prateleira de jogos quadrados em que o selecionado cresce e empurra os vizinhos, nome e detalhes do jogo embaixo da prateleira e três cards (Jogos abertos, Conquistas e Últimos 7 dias). A arte do jogo fica ao fundo, escurecida.
+- Hub e Console mostram os jogos abertos/pausados (Quick Resume) no começo de Recentes; a opção "Onde ficam os jogos abertos" só aparece no Clássico.
+- Os cards usam dados locais (conquistas já lidas, histórico de partidas, jogos abertos) e se atualizam sozinhos; nada novo é baixado.
+- Implementação: `MainWindow.HomeStyle.cs` (novo), estilos `ShelfTile`, `DockLabelTab` e `DockLabelHidden` no Theme.xaml, nomes novos no MainWindow.xaml (`ClassicShade`, `StyleShade`, `HubHost`, `ConsoleHost`, `RecentStack`...) e `HomeLook` em AppSettings.
 
 ## v1.0.6
 - Desempenho com jogo aberto (principalmente no Modo Xbox): quando um jogo está na frente e o launcher só espera atrás dele, entra o "segundo plano": prioridade do processo abaixo do normal, controle lido pela metade da frequência (60 ms / 30 ms), relógio parado, busca de jogos abertos a cada 3 s (antes 1,5 s) e a memória que o launcher não usa devolvida ao Windows. Tudo volta ao normal assim que o launcher ativa, o menu abre ou o jogo fecha.

@@ -167,13 +167,18 @@ public sealed class GameCard : INotifyPropertyChanged
     /// <summary>The game's logo (SteamGridDB), shown instead of the title on the Home. Null while it loads or when the game has none.</summary>
     public ImageSource? Logo => _logo;
 
+    private bool _logoFailed;
+
+    /// <summary>The game has a logo file that is still being read: the Home waits for it instead of flashing the name in plain text first.</summary>
+    public bool LogoPending => Game.LogoPath is not null && _logo is null && !_logoFailed;
+
     public void EnsureLogoLoaded()
     {
         if (_logoRequested || Game.LogoPath is null) return;
         _logoRequested = true;
         var path = Game.LogoPath;
-        _ = Load(path, 900, image => { if (Game.LogoPath != path) return; _logo = image; Raise(nameof(Logo)); },
-            () => { if (Game.LogoPath == path) _logoRequested = false; });
+        _ = Load(path, 900, image => { if (Game.LogoPath != path) return; _logo = image; _logoFailed = false; Raise(nameof(Logo)); },
+            () => { if (Game.LogoPath == path) { _logoRequested = false; _logoFailed = true; Raise(nameof(Logo)); } }); // failed: the name takes its place
     }
 
     /// <summary>The game was just started: its last-played time changes on screen at once (no need to reopen the launcher).</summary>
@@ -257,7 +262,7 @@ public sealed class GameCard : INotifyPropertyChanged
             _thumbRequested = false;
             if (_thumbWanted) { EnsureThumbLoaded(); Raise(nameof(Thumb)); }
         }
-        if (logoChanged) { _logo = null; _logoRequested = false; Raise(nameof(Logo)); }
+        if (logoChanged) { _logo = null; _logoRequested = false; _logoFailed = false; Raise(nameof(Logo)); }
         if (wideChanged) { _wideRequested = false; if (hadWide) EnsureWideLoaded(); }
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastPlayedText)));
     }

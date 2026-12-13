@@ -27,6 +27,12 @@ Launcher de jogos para Windows em **tela cheia, feito para o controle**. Reúne 
 - **Português, English e Español**, e a interface se ajusta sozinha a qualquer tela, de um notebook a uma TV 4K.
 - **Modo Xbox (opcional):** o XenonLauncher pode ser a tela inicial da *Experiência de tela cheia* do Windows 11.
 
+## Novidades da v1.0.7
+
+- **Visual da tela inicial (tela cheia):** em Configurações > Aparência você escolhe entre **Clássico** (título grande sobre a arte do jogo), **Hub** (trilho de ícones à esquerda, cartão grande do jogo, cards de conquistas e dos últimos 7 dias) e **Console** (abas no topo, prateleira de jogos onde o selecionado cresce, e cards de jogos abertos, conquistas e semana). A troca é na hora e todas as páginas continuam acessíveis pelo controle (LB/RB).
+- Nos visuais Hub e Console os jogos abertos (Quick Resume) ficam no começo de Recentes.
+- Tudo da v1.0.6 (trailers, Quick Resume mais robusto, SteamGridDB, conquistas) continua valendo.
+
 ## Novidades da v1.0.5
 
 - **Cor de destaque** nas Configurações (Azul, Verde, Roxo, Rosa, Laranja, Vermelho, Amarelo e Branco), aplicada a todo o launcher.

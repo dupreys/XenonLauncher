@@ -208,6 +208,9 @@ public static class SteamGridDb
     /// <summary>Throws <see cref="UnauthorizedAccessException"/> for a wrong key; returns null for "not found".</summary>
     private static async Task<string?> GetAsync(HttpClient http, string apiKey, string url, CancellationToken ct)
     {
+        // Pictures only: no adult, joke or flashing (epilepsy) art, whatever the other filters of the call
+        if (url.Contains("/grids/") || url.Contains("/heroes/") || url.Contains("/logos/") || url.Contains("/icons/"))
+            url += (url.Contains('?') ? "&" : "?") + "nsfw=false&humor=false&epilepsy=false";
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
         using var response = await http.SendAsync(request, ct);
@@ -242,6 +245,8 @@ public static class SteamGridDb
         catch (JsonException) { return null; }
     }
 
+    private static bool Flag(JsonElement item, string name) => item.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
     public static IReadOnlyList<ArtImage> ParseImages(string? json)
     {
         var list = new List<ArtImage>();
@@ -254,6 +259,9 @@ public static class SteamGridDb
             {
                 var url = item.TryGetProperty("url", out var u) ? u.GetString() : null;
                 if (string.IsNullOrEmpty(url)) continue;
+                // safety net in case a call goes without the filters: blurred art, adult, joke and flashing ones are never used
+                if (item.TryGetProperty("style", out var style) && style.ValueKind == JsonValueKind.String && style.GetString() == "blurred") continue;
+                if (Flag(item, "nsfw") || Flag(item, "humor") || Flag(item, "epilepsy")) continue;
                 var thumb = item.TryGetProperty("thumb", out var t) ? t.GetString() : null;
                 var w = item.TryGetProperty("width", out var wi) && wi.TryGetInt32(out var wv) ? wv : 0;
                 var h = item.TryGetProperty("height", out var hi) && hi.TryGetInt32(out var hv) ? hv : 0;

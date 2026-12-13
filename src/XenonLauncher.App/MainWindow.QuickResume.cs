@@ -26,7 +26,8 @@ public partial class MainWindow
         var sig = string.Join(",", shelf.Select(r => r.Card.Key));
         if (sig == _shelfSig) return;
         _shelfSig = sig;
-        var inRow = App.Settings.QuickResumePlace == "Row";
+        QueueHomePanels();
+        var inRow = InRowPlace;
         OpenRow.ItemsSource = inRow ? null : shelf.Select(r => r.Card).ToList();
         OpenShelf.Visibility = shelf.Count > 0 && !inRow ? Visibility.Visible : Visibility.Collapsed;
         if (inRow) { _homeSig = ""; Rebuild(); } // the games take the first places of Recentes
@@ -162,6 +163,13 @@ public partial class MainWindow
     private GameRun? FocusedLiveRun() =>
         _page == "Home" && _detail is null && _panel is null && Keyboard.FocusedElement is FrameworkElement { DataContext: GameCard card }
         && _runs.TryGetValue(card.Key, out var run) && !run.Stopping && (run.Running || run.Suspended) ? run : null;
+
+    /// <summary>Y on a game that is open and not paused: it is frozen and muted as when the launcher comes in front, and stays in Quick Resume.</summary>
+    private async Task PauseLiveRunAsync(GameRun run)
+    {
+        await SuspendRunAsync(run);
+        ShowHints();
+    }
 
     /// <summary>X on an open game: the first press asks, the second (within 4 s) closes it.</summary>
     private void CloseLiveRun(GameRun run)

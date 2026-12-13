@@ -52,6 +52,26 @@ internal static class WindowFront
             || process.StartsWith("Xbox", StringComparison.OrdinalIgnoreCase) || process.Equals("ShellExperienceHost", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// True when nothing of its own is in front: no window, the desktop, the taskbar or a notification (the only cases where the launcher should take
+    /// the screen back when a controller button is pressed). Any other window (File Explorer, the task switcher, an app opened on purpose) keeps it.
+    /// </summary>
+    public static bool ForegroundIsShellOrNone(out string what)
+    {
+        what = "";
+        var front = GetForegroundWindow();
+        if (front == IntPtr.Zero) return true;
+        var text = new System.Text.StringBuilder(128);
+        GetClassName(front, text, text.Capacity);
+        var className = text.ToString();
+        var thread = GetWindowThreadProcessId(front, out var pid);
+        what = className;
+        try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); what += " / " + p.ProcessName; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        if (pid == (uint)Environment.ProcessId) return true;
+        return className is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "Progman" or "WorkerW" or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland" or "TopLevelWindowForShell";
+    }
+
     public static void BringToFront(IntPtr window, bool attachInput = true)
     {
         if (window == IntPtr.Zero) return;
