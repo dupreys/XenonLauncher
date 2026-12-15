@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/banner.png" alt="XenonLauncher" width="600"></p>
+﻿<p align="center"><img src="assets/banner.png" alt="XenonLauncher" width="600"></p>
 
 # XenonLauncher
 
@@ -27,25 +27,9 @@ Launcher de jogos para Windows em **tela cheia, feito para o controle**. Reúne 
 - **Português, English e Español**, e a interface se ajusta sozinha a qualquer tela, de um notebook a uma TV 4K.
 - **Modo Xbox (opcional):** o XenonLauncher pode ser a tela inicial da *Experiência de tela cheia* do Windows 11.
 
-## Novidades da v1.0.7
+## Novidades da v1.0.8
 
-- **Visual da tela inicial (tela cheia):** em Configurações > Aparência você escolhe entre **Clássico** (título grande sobre a arte do jogo), **Hub** (trilho de ícones à esquerda, cartão grande do jogo, cards de conquistas e dos últimos 7 dias) e **Console** (abas no topo, prateleira de jogos onde o selecionado cresce, e cards de jogos abertos, conquistas e semana). A troca é na hora e todas as páginas continuam acessíveis pelo controle (LB/RB).
-- Nos visuais Hub e Console os jogos abertos (Quick Resume) ficam no começo de Recentes.
-- Tudo da v1.0.6 (trailers, Quick Resume mais robusto, SteamGridDB, conquistas) continua valendo.
-
-## Novidades da v1.0.5
-
-- **Cor de destaque** nas Configurações (Azul, Verde, Roxo, Rosa, Laranja, Vermelho, Amarelo e Branco), aplicada a todo o launcher.
-- **Notas de versão em janela própria**, abertas pelas Configurações ou ao atualizar.
-- **Modo desktop com três estilos de biblioteca:** Clássico (só a capa), **Vitrine** e **Steam** (wallpaper com a capa e o nome por cima, mantendo a proporção da arte mesmo maximizado).
-- **Estatísticas redesenhadas**, mais simples e diretas: semana, mais jogados, dias e horários. Ocupam a tela inteira no modo tela cheia.
-- **Conquistas** em todos os estilos e na página do jogo ("12 de 50 (24%)" ou "N/D"), e **trailer da Steam** ao lado das capturas de tela, no tela cheia.
-- **Modo mouse pelo controle (Select + R3):** ponteiro visível no centro da tela, funciona em qualquer aplicativo e some quando o mouse real volta a ser usado.
-- **Dormir o PC** corrigido: ao acordar o launcher volta para a Home e os jogos pausados seguem no Quick Resume.
-- **SteamGridDB** com busca de nomes mais tolerante (jogos adicionados à mão, como Forza Horizon 6, agora acham as capas).
-- **Som de conquista** como nos consoles, sons de navegação sem picotes e troca de abas (LT/RT) sem travar.
-- **Desempenho:** uma única leitura da lista de processos para todos os jogos abertos, checagem mais espaçada com o launcher pausado, menos alocações e menos trabalho em segundo plano nos dois modos.
-- O botão OLED foi removido.
+- **Estante** no lugar do Hub: abas no topo, o jogo em foco (logo ou nome, detalhes e "Start para jogar"), uma ficha com conquistas, tempo de jogo e espaço em disco, e uma prateleira de capas 600x900 em que a do jogo em foco cresce com anel e brilho.
 
 ## Controles
 

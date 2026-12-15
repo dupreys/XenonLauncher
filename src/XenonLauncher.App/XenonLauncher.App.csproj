@@ -8,13 +8,21 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>XenonLauncher.App</RootNamespace>
     <AssemblyName>XenonLauncher</AssemblyName>
-    <Version>1.0.7</Version>
+    <Version>1.0.8</Version>
     <TieredPGO>false</TieredPGO>
-    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <TieredCompilationQuickJitForLoops>true</TieredCompilationQuickJitForLoops>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\xenon.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The collector gives memory back sooner (0-9, higher = tighter). -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+    <RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" />
+  </ItemGroup>
 
   <ItemGroup>
     <Resource Include="Assets\xenon.ico" />

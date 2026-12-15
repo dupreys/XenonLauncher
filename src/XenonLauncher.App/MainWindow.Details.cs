@@ -56,7 +56,7 @@ public partial class MainWindow
         UpdateUninstallButton(card);
         DDesc.Text = "";
         DDesc.Visibility = Visibility.Collapsed;
-        DetailBg.Source = card.Wide ?? card.Cover;
+        DetailBg.Source = card.HeroArt;
         UpdatePlayButton();
         UpdateDetailFav();
         BuildInfo(card, null);
@@ -102,7 +102,7 @@ public partial class MainWindow
         if (sender is GameCard c && e.PropertyName == nameof(GameCard.Logo)) UpdateDetailLogo(c);
         if (sender is GameCard a && e.PropertyName == nameof(GameCard.AchCard)) BuildInfo(a, _infoDetails);
         if (sender is GameCard card && !_detailBgChosen && e.PropertyName is nameof(GameCard.Wide) or nameof(GameCard.Cover))
-            DetailBg.Source = card.Wide ?? card.Cover;
+            DetailBg.Source = card.HeroArt;
     }
 
     private bool _detailBgChosen;

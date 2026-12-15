@@ -285,17 +285,23 @@ internal sealed class LibraryService
         }
         // SteamGridDB's 3840x1240 hero (the sharpest wallpaper there is) comes before every other wallpaper, for every store.
         if (SteamGridDbArt.CachedHero3840(ArtCacheDir, game) is { } wide) hero = wide;
+        // The tall cover (600x900) for the Galeria look is kept apart: the square one below replaces the cover of every other look.
+        // Steam's own cover already is 600x900; Epic's and GOG's have other proportions (3:4...), so for them only SteamGridDB's and Steam's 600x900 count.
+        // SteamGridDB's best 600x900 comes first, for every store (Steam too).
+        var portrait = SteamGridDbArt.CachedPortrait(ArtCacheDir, game) ?? (game.Source == "Steam"
+            ? (cover is { } own0 && !own0.Contains("_square", StringComparison.OrdinalIgnoreCase) ? cover : CoverDownloader.Cached(ArtCacheDir, game, StoreArtKind.Cover))
+            : SteamGridDbArt.Cached(ArtCacheDir, game, StoreArtKind.Cover) ?? SteamGridDbArt.CachedSteamCover(ArtCacheDir, game));
         // SteamGridDB's square cover (1024x1024 / 512x512) fits the square tiles exactly: it comes before the other covers.
         if (SteamGridDbArt.CachedSquare(ArtCacheDir, game) is { } square) cover = square;
         // A picture the user chose for this game always wins.
         if (App.Settings.GameOverrides.TryGetValue(GameSorter.Key(game), out var own))
         {
-            if (own.CoverPath is { } oc && File.Exists(oc)) cover = game.CoverPath;
+            if (own.CoverPath is { } oc && File.Exists(oc)) { cover = game.CoverPath; portrait = SteamGridDbArt.CachedPortrait(ArtCacheDir, game); } // the Galeria keeps its 600x900 (SteamGridDB) even then: a chosen cover is usually not 2:3
             if (own.BackdropPath is { } ob && File.Exists(ob)) hero = game.BackdropPath;
         }
         // The logo (SteamGridDB) that replaces the title on the Home; one the user chose wins.
         var logo = game.LogoPath ?? SteamGridDbArt.CachedLogo(ArtCacheDir, game);
-        return cover == game.CoverPath && hero == game.BackdropPath && logo == game.LogoPath ? game : game with { CoverPath = cover, BackdropPath = hero, LogoPath = logo };
+        return cover == game.CoverPath && hero == game.BackdropPath && logo == game.LogoPath && portrait == game.PortraitPath ? game : game with { CoverPath = cover, BackdropPath = hero, LogoPath = logo, PortraitPath = portrait };
     }
 
     // ---- Pictures (covers and wallpapers) ----------------------------------------------------------------------------
@@ -360,9 +366,14 @@ internal sealed class LibraryService
     private static bool NeedsWide(Game game) =>
         App.Settings.SteamGridDbApiKey is { Length: > 0 } && (SteamGridDbArt.NeedsHero3840(ArtCacheDir, game) || SteamGridDbArt.NeedsSquare(ArtCacheDir, game) || (game.LogoPath is null && SteamGridDbArt.NeedsLogo(ArtCacheDir, game)));
 
+    /// <summary>The Galeria look wants the tall cover (600x900) of every game, besides the square one.</summary>
+    private static bool NeedsPortrait(Game game) => App.Settings.HomeLook is "Carousel" or "Shelf" &&
+        ((App.Settings.SteamGridDbApiKey is { Length: > 0 } && SteamGridDbArt.NeedsPortrait(ArtCacheDir, game)) || (game.PortraitPath is null && SteamGridDbArt.Applies(game)));
+
     private bool NeedsArt(Game game)
     {
         if (NeedsWide(game)) return true;
+        if (NeedsPortrait(game)) return true;
         if (game.Source == "Steam") return game.CoverPath is null && CoverDownloader.Urls(game, StoreArtKind.Cover).Count > 0;
         if (!SteamGridDbArt.Applies(game)) return false;
         return NoCover(game) || NoHero(game);
@@ -389,7 +400,7 @@ internal sealed class LibraryService
             var all = installed.Concat(notInstalled).ToList();
             var work = await Task.Run(() => all
                 .GroupBy(GameSorter.Key).Select(g => g.First())
-                .Where(g => NeedsArt(g) && !_artDone.Contains(GameSorter.Key(g)))
+                .Where(g => NeedsArt(g) && (!_artDone.Contains(GameSorter.Key(g)) || NeedsPortrait(g))) // the Galeria asks again for the tall covers that are still missing
                 .ToList());
             if (work.Count == 0) return false;
 
@@ -460,6 +471,23 @@ internal sealed class LibraryService
         {
             if (await SteamGridDbArt.DownloadLogoAsync(Http, logoKey, ArtCacheDir, game) is not null) fetched = true;
             else lock (_triedLock) { if (SteamGridDbArt.NeedsLogo(ArtCacheDir, game)) _tried.Remove(key + "#gridlogo"); }
+        }
+        // Galeria: the 600x900 cover (SteamGridDB first, then Steam's own).
+        if (NeedsPortrait(game) && TryOnce(key + "#portrait"))
+        {
+            var hasKey = App.Settings.SteamGridDbApiKey is { Length: > 0 };
+            string? got = null;
+            if (hasKey) got = await SteamGridDbArt.DownloadPortraitAsync(Http, App.Settings.SteamGridDbApiKey!, ArtCacheDir, game);
+            var via = "SteamGridDB";
+            if (got is null && SteamGridDbArt.Applies(game))
+            {
+                var attempt = new ArtAttempt();
+                got = await SteamGridDbArt.DownloadSteamCoverAsync(Http, ArtCacheDir, game, default, attempt);
+                via = "Steam";
+                if (attempt.NetworkFailed) lock (_triedLock) _tried.Remove(key + "#portrait");
+            }
+            if (got is not null) fetched = true;
+            XboxMode.Note($"Galeria, capa 600x900 de \"{game.Name}\" ({game.Source}): " + (got is null ? $"não achei (chave do SteamGridDB: {(hasKey ? "sim" : "não")})." : $"baixada de {via}."));
         }
         if (!SteamGridDbArt.Applies(game)) return fetched;
 

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -27,7 +27,7 @@ public partial class MainWindow
         card.EnsureCoverLoaded();
         card.EnsureWideLoaded();
         LaunchCover.Source = card.Cover ?? card.Wide;
-        LaunchBackdrop.Source = card.Wide ?? card.Cover;
+        LaunchBackdrop.Source = card.HeroArt;
         LaunchName.Text = card.Name;
         UpdateLaunchText();
         LaunchDialog.Visibility = Visibility.Visible;

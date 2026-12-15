@@ -53,16 +53,18 @@ public partial class MainWindow
             }),
         }.Where(i => !(run.IsApp && i.Id is "suspend" or "fpsmenu")).ToList();
         var overlay = new InGameMenu(run.Card, run.IsApp, run.Started, items, 1.0, action => OnInGameChoice(action));
-        overlay.Closed += (_, _) => { if (ReferenceEquals(_igOverlay, overlay)) _igOverlay = null; };
+        overlay.Closed += (_, _) => { if (ReferenceEquals(_igOverlay, overlay)) _igOverlay = null; BoostForMenu(false); };
         _igOverlay = overlay;
         if (!run.IsApp) _ = FillMenuAchievementsAsync(overlay, run.Card); // after _igOverlay is set: a cached answer used to be dropped as "menu closed"
         UpdatePerfOverlay(); // the menu is on: the counters step aside
         var fullscreenState = WindowFront.FullscreenState();
         XboxMode.Note($"Menu sobre o jogo: estado de tela cheia do Windows = {fullscreenState} (3 = tela cheia exclusiva)");
+        BoostForMenu(true);
         try { overlay.Show(); overlay.KeepOnTop(); }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             XboxMode.Log("Não consegui abrir o menu sobre o jogo: " + ex.Message);
+            BoostForMenu(false);
             _igOverlay = null;
             await SuspendRunAsync(run, announce: false);
             OpenInGamePanel(run);

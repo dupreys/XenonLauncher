@@ -1,4 +1,4 @@
-using XenonLauncher.Core.Steam;
+﻿using XenonLauncher.Core.Steam;
 using XenonLauncher.Core.Manual;
 using XenonLauncher.Core;
 
@@ -107,7 +107,7 @@ public sealed class AppSettings
     /// <summary>Where open and paused games show on Home: "Strip" (own strip above Recentes) or "Row" (at the start of Recentes).</summary>
     public string QuickResumePlace { get; set; } = "Strip";
 
-    /// <summary>Look of the full-screen Home: "Classic" (big title over the art), "Hub" (side rail, hero card and info cards) or "Console" (tabs on top, shelf of games and cards below).</summary>
+    /// <summary>Look of the full-screen Home: "Classic" (big title over the art), "Shelf" (Estante: tabs on top, the game in focus and a shelf of tall covers) or "Console" (tabs on top, shelf of games and cards below).</summary>
     public string HomeLook { get; set; } = "Classic";
 
     /// <summary>Games ("Source:Id") that are never frozen: they are only muted while the launcher is in front.</summary>
@@ -206,6 +206,12 @@ public sealed class AppSettings
     /// <summary>Built-in apps (by display name) the user hid from the Apps tab.</summary>
     public List<string> HiddenApps { get; set; } = new();
 
+    /// <summary>Pages of the menu the person hid: any of "Search", "Store", "Friends", "Achievements" (Início and Biblioteca always stay).</summary>
+    public List<string> HiddenPages { get; set; } = new();
+
+    /// <summary>Tabs of the Biblioteca the person hid: any of "Recent", "Favorites", "Steam", "Epic", "GOG", "Manual", "Apps" (Instalados always stays).</summary>
+    public List<string> HiddenTabs { get; set; } = new();
+
     /// <summary>The order of the Apps tab: "b:Name" for built-in apps, "m:path-or-url" for added ones.</summary>
     public List<string> AppsOrder { get; set; } = new();
 
@@ -289,7 +295,8 @@ public sealed class AppSettings
         if (InGameMenuShortcut is not ("SelectStart" or "Guide")) InGameMenuShortcut = "SelectStart";
         QuickResumeReserveGb = Math.Clamp(QuickResumeReserveGb, 2, 32);
         if (QuickResumePlace is not ("Strip" or "Row")) QuickResumePlace = "Strip";
-        if (HomeLook is not ("Classic" or "Hub" or "Console")) HomeLook = "Classic";
+        if (HomeLook is "Hub" or "Panel") HomeLook = "Shelf"; // the Hub and the Painel looks were replaced by the Estante in 1.0.8
+        if (HomeLook is not ("Classic" or "Shelf" or "Console" or "Carousel")) HomeLook = "Classic";
         NoSuspend = (NoSuspend ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct(StringComparer.Ordinal).ToList();
         LaunchOptions = (LaunchOptions ?? new()).Where(p => !string.IsNullOrWhiteSpace(p.Key) && !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => new string(p.Value.Where(c => !char.IsControl(c)).ToArray()).Trim(), StringComparer.Ordinal);
         PlayRecords ??= new();

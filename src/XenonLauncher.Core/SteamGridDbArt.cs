@@ -237,6 +237,20 @@ public static class SteamGridDbArt
         FetchAsync(http, apiKey, cacheDir, game, SquareStem(game), 12 * 1024 * 1024,
             (id, token) => SteamGridDb.GetSquareCoversAsync(http, apiKey, id, token), _ => true, ct);
 
+    // ---- The tall cover (exactly 600x900) of the Galeria look, for every store (Steam too) ----
+
+    private static string PortraitStem(Game game) => $"sgdb_{Safe(game.Source)}_{Safe(game.Id)}_portrait";
+
+    public static string? CachedPortrait(string cacheDir, Game game) => CachedByStem(cacheDir, PortraitStem(game));
+
+    public static bool NeedsPortrait(string cacheDir, Game game) => NeedsByStem(cacheDir, PortraitStem(game));
+
+    /// <summary>The best scored 600x900 grid of the game (SteamGridDB lists them by score).</summary>
+    public static Task<string?> DownloadPortraitAsync(HttpClient http, string apiKey, string cacheDir, Game game, CancellationToken ct = default) =>
+        FetchAsync(http, apiKey, cacheDir, game, PortraitStem(game), 8 * 1024 * 1024,
+            (id, token) => SteamGridDb.GetImagesAsync(http, apiKey, id, ArtKind.Cover, token),
+            image => image.Height > image.Width && Math.Abs((double)image.Width / image.Height - 2.0 / 3.0) < 0.01, ct);
+
     // ---- The game's logo from SteamGridDB (the title on the Home) ----
 
     private static string LogoStem(Game game) => $"sgdb_{Safe(game.Source)}_{Safe(game.Id)}_logo";

@@ -13,6 +13,9 @@ public sealed record Game(
     /// <summary>Absolute path to a cover image on disk, if one was found.</summary>
     public string? CoverPath { get; init; }
 
+    /// <summary>The tall (2:3, 600x900) cover, when there is one besides the square one the tiles use: the Galeria look shows these.</summary>
+    public string? PortraitPath { get; init; }
+
     /// <summary>Absolute path to a wide background image (hero art), if one was found.</summary>
     public string? BackdropPath { get; init; }
 

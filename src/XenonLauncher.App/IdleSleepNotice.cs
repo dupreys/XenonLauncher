@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -31,12 +31,12 @@ internal sealed class IdleSleepNotice : Window
         var icon = new Border
         {
             Width = 84, Height = 84, CornerRadius = new CornerRadius(42), Background = Frozen("#1E2533"), VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 38, Foreground = Frozen("#9BE3FF"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            Child = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 38, Foreground = AccentTheme.Live("Ring"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };
-        _seconds.FontSize = 15; _seconds.Foreground = Frozen("#9BE3FF"); _seconds.FontWeight = FontWeights.SemiBold; _seconds.Margin = new Thickness(0, 10, 0, 0);
+        _seconds.FontSize = 15; _seconds.Foreground = AccentTheme.Live("Ring"); _seconds.FontWeight = FontWeights.SemiBold; _seconds.Margin = new Thickness(0, 10, 0, 0);
         _track.Height = 6; _track.Margin = new Thickness(0, 8, 0, 0);
         _track.Children.Add(new Border { CornerRadius = new CornerRadius(3), Background = Frozen("#33FFFFFF") });
-        _fill.CornerRadius = new CornerRadius(3); _fill.Background = Frozen("#7FD0FF"); _fill.HorizontalAlignment = HorizontalAlignment.Left;
+        _fill.CornerRadius = new CornerRadius(3); _fill.Background = AccentTheme.Live("AccentBrush"); _fill.HorizontalAlignment = HorizontalAlignment.Left;
         _track.Children.Add(_fill);
 
         var text = new StackPanel { Margin = new Thickness(20, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, Width = 360 };
@@ -53,7 +53,7 @@ internal sealed class IdleSleepNotice : Window
 
         Content = new Border
         {
-            CornerRadius = new CornerRadius(26), Background = Frozen("#F2121722"), BorderBrush = Frozen("#779BE3FF"), BorderThickness = new Thickness(1.5), Padding = new Thickness(22), Child = grid,
+            CornerRadius = new CornerRadius(26), Background = Frozen("#F2121722"), BorderBrush = AccentTheme.Live("AccentEdge"), BorderThickness = new Thickness(1.5), Padding = new Thickness(22), Child = grid,
         };
         _track.SizeChanged += (_, _) => SetFraction(_fraction);
         SizeChanged += (_, _) =>

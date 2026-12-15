@@ -99,6 +99,10 @@ public partial class MainWindow : Window
         HookWindowBounds();
         ShowHints();
         _clock.Start();
+        // every few minutes, while nothing heavy is open, the memory not in use goes back to Windows
+        var trim = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(4) };
+        trim.Tick += (_, _) => { if (!TrailerOpen && !_background) _ = Task.Run(TrimMemory); };
+        trim.Start();
         // Coming back to the launcher (after a game, or after Steam/Epic) reads the library again, at most every 20 seconds.
         Deactivated += (_, _) => _deactivatedAt = DateTime.UtcNow;
         Activated += (_, _) => SetBackgroundMode(false); // the launcher is in front again: full speed at once
@@ -263,6 +267,8 @@ public partial class MainWindow : Window
         var next = recent.Skip(1).Take(3).ToList();
         foreach (var c in next) c.EnsureCoverLoaded();
         var row = recent.Take(14).ToList();
+        hero?.EnsureWideLowLoaded(urgent: true);
+        foreach (var c in row) c.EnsureWideLowLoaded(); // the backgrounds of the row are ready before the person gets to them
         if (InRowPlace)
         {
             var live = LiveCards();
@@ -304,7 +310,7 @@ public partial class MainWindow : Window
         card.EnsureLogoLoaded();
         UpdateHeroLogo(card);
         HeroAction.Text = card.LastPlayed is null ? "Jogar" : "Voltar a jogar";
-        HeroImage.Source = card.Wide ?? card.Cover;
+        HeroImage.Source = card.HeroArt;
         UpdateHeroMeta(card);
         ApplyHeroLook(HeroImage.Source, changed);
         SyncHeroLayers();
@@ -326,7 +332,7 @@ public partial class MainWindow : Window
         if (sender is not GameCard card) return;
         if (e.PropertyName is nameof(GameCard.Wide) or nameof(GameCard.Cover))
         {
-            HeroImage.Source = card.Wide ?? card.Cover;
+            HeroImage.Source = card.HeroArt;
             ApplyHeroLook(HeroImage.Source, false);
             SyncHeroLayers();
         }
@@ -350,6 +356,7 @@ public partial class MainWindow : Window
 
     private void ApplyLibraryView()
     {
+        if (_tab != "Search" && TabHidden(_tab)) _tab = "Installed";
         if (_page == "Library")
         {
             NavSearch.IsChecked = _tab == "Search";
@@ -363,8 +370,7 @@ public partial class MainWindow : Window
         TabGog.IsChecked = _tab == "GOG";
         TabApps.IsChecked = _tab == "Apps";
         TabManual.IsChecked = _tab == "Manual";
-        TabSteam.Visibility = TabEpic.Visibility = Visibility.Visible;
-        TabGog.Visibility = GogTabVisible() ? Visibility.Visible : Visibility.Collapsed;
+        ApplyTabVisibility();
         if (_tab == "GOG" && !GogTabVisible()) _tab = "Installed";
         var recentView = _tab == "Recent";
         var appsView = _tab == "Apps";
@@ -570,12 +576,14 @@ public partial class MainWindow : Window
     private void OnCardLoaded(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: GameCard card }) card.EnsureCoverLoaded();
+        if (Cfg.HomeLook == "Carousel") Dispatcher.BeginInvoke(new Action(() => UpdateCarouselTilt(_focused)), DispatcherPriority.Loaded);
     }
 
     private void OnItemFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: GameCard card } item) { _focused = card; GrowGrid(card); if (_page == "Home" && item.IsDescendantOf(RecentRow) && !(_runs.TryGetValue(card.Key, out var fr) && fr.IsApp)) FollowHeroFocus(card); }
         if (sender is FrameworkElement fe) KeepInView(fe);
+        if (Cfg.HomeLook == "Carousel" && sender is FrameworkElement { DataContext: GameCard tilted } row && row.IsDescendantOf(RecentRow)) UpdateCarouselTilt(tilted);
     }
 
     // Horizontal row: scroll so the focused tile (plus ring and zoom) is never cut by the window edge.
@@ -593,8 +601,14 @@ public partial class MainWindow : Window
         }
         var scroll = item.IsDescendantOf(RecentRow) ? RecentScroll : item.IsDescendantOf(GalleryRow) ? GalleryScroll : null;
         if (scroll is null) return;
+        if (Cfg.HomeLook == "Carousel" && ReferenceEquals(scroll, RecentScroll)) RecentRow.UpdateLayout(); // the cover in focus makes room around itself: measure with that
         var left = item.TransformToAncestor(scroll).Transform(new Point(0, 0)).X;
         var right = left + item.ActualWidth;
+        if (Cfg.HomeLook == "Carousel" && ReferenceEquals(scroll, RecentScroll)) // Galeria: the game in focus stays in the middle
+        {
+            scroll.ScrollToHorizontalOffset(Math.Max(0, scroll.HorizontalOffset + left + item.ActualWidth / 2 - scroll.ViewportWidth / 2));
+            return;
+        }
         const double pad = 50;
         var view = scroll.ViewportWidth;
         if (left < pad) scroll.ScrollToHorizontalOffset(Math.Max(0, scroll.HorizontalOffset + left - pad));
@@ -707,6 +721,7 @@ public partial class MainWindow : Window
         if (SettingsPage.Visibility == Visibility.Visible)
         {
             if (_langOpen) { _langOpen = false; Rebuild(0); return; }
+            if (_hideOpen) { _hideOpen = false; Rebuild(0); return; }
             if (_modesOpen) { _modesOpen = false; Rebuild(0); return; }
             if (_storageDrive is not null) { _storageDrive = null; Rebuild(0); return; }
             CloseSettings();
@@ -720,8 +735,9 @@ public partial class MainWindow : Window
     /// <summary>LB / RB: walk through the pages of the dock (Início, Biblioteca, Pesquisar, Loja, Amigos).</summary>
     private void StepPage(int delta)
     {
-        var pages = new[] { "Home", "Library", "Search", "Store", "Friends", "Achievements" };
-        var at = _page switch { "Home" => 0, "Library" => InSearch ? 2 : 1, "Store" => 3, "Friends" => 4, "Achievements" => 5, _ => 0 };
+        var pages = new[] { "Home", "Library", "Search", "Store", "Friends", "Achievements" }.Where(p => !PageHidden(p)).ToArray(); // the hidden ones are skipped
+        var current = _page switch { "Home" => "Home", "Library" => InSearch ? "Search" : "Library", _ => _page };
+        var at = Math.Max(0, Array.IndexOf(pages, current));
         ShowPage(pages[(at + delta + pages.Length) % pages.Length]);
         Sfx.Play("tab");
     }
@@ -729,6 +745,7 @@ public partial class MainWindow : Window
     /// <summary>LT / RT: walk through the tabs inside the page (Biblioteca and Loja).</summary>
     private void StepTab(int delta)
     {
+        XboxMode.Note($"StepTab({delta}) na página {_page}, aba {_pendingTab ?? _tab}.");
         if (_page is "Home" or "Friends" or "Achievements") return; // these pages have no tabs
         Sfx.Play("tab");
         if (_page == "Store")
@@ -743,6 +760,7 @@ public partial class MainWindow : Window
         if (GogTabVisible()) tabs.Add("GOG");
         tabs.Add("Manual");
         tabs.Add("Apps");
+        tabs.RemoveAll(t => t != "Installed" && TabHidden(t)); // the hidden tabs are skipped
         var from = _pendingTab ?? _tab;
         var current = tabs.IndexOf(from);
         if (current < 0) current = tabs.IndexOf(_tabBeforeSearch is "Search" ? "Installed" : _tabBeforeSearch); // coming from the search: continue from the tab it left
@@ -764,6 +782,7 @@ public partial class MainWindow : Window
         var tab = _pendingTab;
         _pendingTab = null;
         if (tab is null || _page != "Library") return;
+        XboxMode.Note($"Aba da Biblioteca trocada para {tab}.");
         SelectTab(tab);
         EnsureFocus(); // at once (the tiles that had the focus are gone) and again when the page has settled
         RefocusSoon();
@@ -798,6 +817,8 @@ public partial class MainWindow : Window
 
     private void OnPad(GamepadButton button)
     {
+        if (button is GamepadButton.LeftTrigger or GamepadButton.RightTrigger)
+            XboxMode.Note($"{button} recebido (página {_page}, janela ativa: {IsActive}, jogo na frente: {_gameInFront}, modo mouse: {_mouseMode.Active}).");
         if (_mouseMode.Active) return; // the controller is the mouse and keyboard now
         Dispatcher.BeginInvoke(new Action(EnterPadMode));
         if (IdleNoticeTakesPress()) return; // the press only cancels the "going to sleep" notice

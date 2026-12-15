@@ -60,6 +60,9 @@ public sealed class Gamepad : IDisposable
 
     private bool _anyDown;
     private int _missed;
+    private bool _leftTriggerDown, _rightTriggerDown;
+    private long _bothNote;
+    private string _loggedSource = "";
 
     /// <summary>Select + Start pressed together (works even when no window has focus).</summary>
     public event Action? ComboHeld;
@@ -128,6 +131,7 @@ public sealed class Gamepad : IDisposable
     {
         public bool Up, Down, Left, Right, A, B, X, Y, Start, Select, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, R3, Guide;
         public float LX, LY, RX, RY;
+        public byte LeftTriggerValue, RightTriggerValue; // XInput's analog values (0 when the pad is not read by XInput)
     }
 
     private void Poll()
@@ -137,6 +141,8 @@ public sealed class Gamepad : IDisposable
         lock (_gate) { pad = _latest; valid = _latestValid; viaXInput = _latestViaXInput; }
         // With a game in front XInput hears nothing: the HID reports read in the background (BackgroundPad) are added.
         var background = BackgroundPad.Current;
+        var source = !valid ? "" : viaXInput ? "XInput" : "joystick (winmm)";
+        if (source != _loggedSource && source.Length > 0) { _loggedSource = source; XboxMode.Note("Controle lido por " + source + "."); }
         if (!valid)
         {
             if (!background.Any)
@@ -160,7 +166,9 @@ public sealed class Gamepad : IDisposable
             pad.R3 |= background.R3;
             if (Math.Abs(pad.LX) < 0.05f && Math.Abs(pad.LY) < 0.05f) { pad.LX = background.LX; pad.LY = background.LY; }
             if (Math.Abs(pad.RX) < 0.05f && Math.Abs(pad.RY) < 0.05f) { pad.RX = background.RX; pad.RY = background.RY; }
-            pad.LeftTrigger |= background.LeftTrigger; pad.RightTrigger |= background.RightTrigger;
+            // XInput hears the triggers by itself; the HID reading of the same pad guesses them from a shared axis and made LT and RT arrive together.
+            // It only fills in when XInput is not reading the pad.
+            if (!(valid && viaXInput)) { pad.LeftTrigger |= background.LeftTrigger; pad.RightTrigger |= background.RightTrigger; }
             if (XboxMode.Active) XboxMode.LogOnce("bgpad", "Entrada do controle chegou pela leitura em segundo plano.");
         }
         if (XboxMode.Active)
@@ -170,6 +178,22 @@ public sealed class Gamepad : IDisposable
             if (pad.Start) XboxMode.LogOnce("start", "Botão Start/Menu recebido.");
             if (pad.Select && pad.Start) XboxMode.LogOnce("both", "Select + Start juntos recebidos.");
         }
+
+        // One finger on LT or RT must be one trigger. When both come as pressed at once, the one XInput says is more pressed wins; without that, neither
+        // counts (one of the readings is wrong: they would cancel each other in the tabs).
+        if (pad.LeftTrigger && pad.RightTrigger && !(_leftTriggerDown && _rightTriggerDown))
+        {
+            var left = pad.LeftTriggerValue; var right = pad.RightTriggerValue;
+            if (Environment.TickCount64 - _bothNote > 1000)
+            {
+                _bothNote = Environment.TickCount64;
+                XboxMode.Note($"LT e RT chegaram juntos (XInput LT={left} RT={right}; segundo plano LT={background.LeftTrigger} RT={background.RightTrigger}).");
+            }
+            if (left > right && left > TriggerThreshold) pad.RightTrigger = false;
+            else if (right > left && right > TriggerThreshold) pad.LeftTrigger = false;
+            else pad.LeftTrigger = pad.RightTrigger = false;
+        }
+        _leftTriggerDown = pad.LeftTrigger; _rightTriggerDown = pad.RightTrigger;
 
         var any = pad.A || pad.B || pad.X || pad.Y || pad.Start || pad.Select || pad.LeftShoulder || pad.RightShoulder || pad.Up || pad.Down || pad.Left || pad.Right;
         if (any || pad.LeftTrigger || pad.RightTrigger) LastActivityTick = Environment.TickCount64; // held counts too (the idle sleep reads it)
@@ -245,6 +269,7 @@ public sealed class Gamepad : IDisposable
         pad.RightShoulder = (g.Buttons & RbBtn) != 0;
         pad.LeftTrigger = g.LeftTrigger > TriggerThreshold;
         pad.RightTrigger = g.RightTrigger > TriggerThreshold;
+        pad.LeftTriggerValue = g.LeftTrigger; pad.RightTriggerValue = g.RightTrigger;
         pad.Start = (g.Buttons & StartBtn) != 0;
         pad.Select = (g.Buttons & SelectBtn) != 0;
         return true;
@@ -265,7 +290,7 @@ public sealed class Gamepad : IDisposable
 
     // ---- DirectInput-style controllers (PlayStation, Switch Pro, generic) via winmm ----------------
 
-    private enum JoyLayout { Generic, PlayStation, Switch }
+    private enum JoyLayout { Generic, GenericTriggers, PlayStation, Switch }
 
     private const int JoyIds = 4;
     private readonly JoyLayout?[] _joyLayout = new JoyLayout?[JoyIds]; // null = not a gamepad / not looked at yet
@@ -320,7 +345,12 @@ public sealed class Gamepad : IDisposable
             if (Has(name, "pro controller") || Has(name, "switch") || Has(name, "joy-con"))
                 return JoyLayout.Switch;
             if (Has(name, "gamepad") || Has(name, "controller") || Has(name, "xbox") || Has(name, "joypad"))
-                return JoyLayout.Generic;
+            {
+                // Pads with 12 or more buttons count L2/R2 (LT/RT) as buttons 6 and 7 (Back and Start come after them); with 10 or 11 these are Back and Start.
+                var layout = caps.NumButtons >= 12 ? JoyLayout.GenericTriggers : JoyLayout.Generic;
+                XboxMode.Note($"Controle pelo joystick do Windows (winmm): \"{name}\", {caps.NumButtons} botões, layout {layout}.");
+                return layout;
+            }
             return null;
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or ArgumentException)
@@ -340,6 +370,7 @@ public sealed class Gamepad : IDisposable
         {
             JoyLayout.PlayStation => new[] { 1, 2, 0, 3, 4, 5, 6, 7, 8, 9 }, // Cross, Circle, Square, Triangle, L1, R1, L2, R2, Share, Options
             JoyLayout.Switch => new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 },       // B (bottom), A (right), Y (left), X (top), L, R, ZL, ZR, Minus, Plus
+            JoyLayout.GenericTriggers => new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, // A, B, X, Y, LB, RB, LT, RT, Back, Start
             _ => new[] { 0, 1, 2, 3, 4, 5, -1, -1, 6, 7 },                      // A, B, X, Y, LB, RB, Back, Start
         };
 

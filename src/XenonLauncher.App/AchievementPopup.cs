@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -39,7 +39,7 @@ internal sealed class AchievementPopup : Window
 
         _card.CornerRadius = new CornerRadius(24);
         _card.Background = Frozen("#F2121722");
-        _card.BorderBrush = Frozen("#779BE3FF");
+        _card.BorderBrush = AccentTheme.Live("AccentEdge");
         _card.BorderThickness = new Thickness(1.5);
         _card.Padding = new Thickness(16);
         _card.MinWidth = 440;
@@ -70,11 +70,11 @@ internal sealed class AchievementPopup : Window
         // the picture of the achievement (a trophy while there is none)
         var picture = new Border { Width = 84, Height = 84, CornerRadius = new CornerRadius(16), ClipToBounds = true, Background = Frozen("#1E2533"), VerticalAlignment = VerticalAlignment.Center };
         if (t.Icon is not null) picture.Child = new Image { Source = t.Icon, Stretch = Stretch.UniformToFill };
-        else picture.Child = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 38, Foreground = Frozen("#9BE3FF"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        else picture.Child = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 38, Foreground = AccentTheme.Live("Ring"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
 
         var header = new StackPanel { Orientation = Orientation.Horizontal };
-        header.Children.Add(new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = Frozen("#9BE3FF"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
-        header.Children.Add(new TextBlock { Text = AppTexts.T("CONQUISTA DESBLOQUEADA"), FontSize = 12.5, FontWeight = FontWeights.Bold, Foreground = Frozen("#9BE3FF"), VerticalAlignment = VerticalAlignment.Center });
+        header.Children.Add(new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = AccentTheme.Live("Ring"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        header.Children.Add(new TextBlock { Text = AppTexts.T("CONQUISTA DESBLOQUEADA"), FontSize = 12.5, FontWeight = FontWeights.Bold, Foreground = AccentTheme.Live("Ring"), VerticalAlignment = VerticalAlignment.Center });
         if (waiting > 0) header.Children.Add(new TextBlock { Text = $"  +{waiting}", FontSize = 12.5, FontWeight = FontWeights.Bold, Foreground = Frozen("#8B97A8"), VerticalAlignment = VerticalAlignment.Center });
 
         var text = new StackPanel { Margin = new Thickness(18, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -91,7 +91,7 @@ internal sealed class AchievementPopup : Window
         {
             var track = new Grid { Height = 6, Margin = new Thickness(0, 8, 0, 0) };
             track.Children.Add(new Border { CornerRadius = new CornerRadius(3), Background = Frozen("#33FFFFFF") });
-            var fill = new Border { CornerRadius = new CornerRadius(3), Background = Frozen("#7FD0FF"), HorizontalAlignment = HorizontalAlignment.Left };
+            var fill = new Border { CornerRadius = new CornerRadius(3), Background = AccentTheme.Live("AccentBrush"), HorizontalAlignment = HorizontalAlignment.Left };
             track.Children.Add(fill);
             track.SizeChanged += (_, e) => fill.Width = e.NewSize.Width * Math.Clamp(t.Unlocked / (double)t.Total, 0, 1);
             text.Children.Add(track);

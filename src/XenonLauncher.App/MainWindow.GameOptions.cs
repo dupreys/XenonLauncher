@@ -298,7 +298,7 @@ public partial class MainWindow
         fresh.EnsureCoverLoaded();
         DTitle.Text = fresh.Name;
         GpTitle.Text = "Opções · " + fresh.Name;
-        DetailBg.Source = fresh.Wide ?? fresh.Cover ?? DetailBg.Source;
+        DetailBg.Source = fresh.HeroArt ?? DetailBg.Source;
     }
 
     // ---- Achievements ------------------------------------------------------------------------------------------------

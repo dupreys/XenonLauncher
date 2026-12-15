@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -42,7 +42,7 @@ public partial class MainWindow
         ToastKind.Success => ("#5EE6A8", "IcoCheck"),
         ToastKind.Achievement => ("#FFC857", "IcoTrophy"),
         ToastKind.Error => ("#FF7A8A", "IcoAlert"),
-        _ => ("#7FD0FF", "IcoInfo"),
+        _ => (AccentTheme.Of(App.Settings.AccentColor).Main, "IcoInfo"),
     };
 
     private void DrainToasts()

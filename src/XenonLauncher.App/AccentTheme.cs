@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 
@@ -29,6 +29,9 @@ internal static class AccentTheme
         return Choices[(at + 1) % Choices.Length].Key;
     }
 
+    /// <summary>The brush of a shared accent resource as it is now; it follows the colour when it changes (it is changed in place).</summary>
+    public static Brush Live(string name) => Application.Current.Resources[name] as Brush ?? Brushes.White;
+
     private static Color C(string hex, byte? alpha = null)
     {
         var c = (Color)ColorConverter.ConvertFromString(hex);
@@ -42,6 +45,7 @@ internal static class AccentTheme
         var p = Of(key);
         var main = C(p.Main);
         Set(res, "AccentBrush", main);
+        Set(res, "Ring", C(p.Light)); // the ring of the selection
         Set(res, "AccentEdge", C(p.Main, 0x80));
         Set(res, "AccentLine", C(p.Main, 0x2A));
         if (res["AccentGrad"] is LinearGradientBrush grad && grad.GradientStops.Count >= 3 && !grad.IsFrozen)
@@ -57,7 +61,11 @@ internal static class AccentTheme
             soft.GradientStops[1].Color = C(p.Partner, 0x33);
         }
         foreach (var name in new[] { "Glow", "GlowSoft" })
-            if (res[name] is DropShadowEffect fx && !fx.IsFrozen) fx.Color = main;
+        {
+            if (res[name] is not DropShadowEffect fx) continue;
+            if (!fx.IsFrozen) fx.Color = main;
+            else res[name] = new DropShadowEffect { Color = main, BlurRadius = fx.BlurRadius, ShadowDepth = fx.ShadowDepth, Opacity = fx.Opacity }; // a frozen one cannot change: a new one takes its place
+        }
     }
 
     private static void Set(ResourceDictionary res, string name, Color color)

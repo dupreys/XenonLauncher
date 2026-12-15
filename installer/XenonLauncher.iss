@@ -1,9 +1,9 @@
-; Instalador do XenonLauncher (Inno Setup 6). Compilado pelo GitHub Actions (.github/workflows/release.yml):
-;   iscc /DAppVersion=1.0.7 installer\XenonLauncher.iss
+﻿; Instalador do XenonLauncher (Inno Setup 6). Compilado pelo GitHub Actions (.github/workflows/release.yml):
+;   iscc /DAppVersion=1.0.8 installer\XenonLauncher.iss
 ; Espera o programa já publicado em ..\out\app (dotnet publish autônomo, arquivo único).
 
 #ifndef AppVersion
-  #define AppVersion "1.0.7"
+  #define AppVersion "1.0.8"
 #endif
 
 [Setup]

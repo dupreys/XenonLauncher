@@ -19,6 +19,7 @@ public partial class MainWindow
     private bool TrailerOpen => TrailerOverlay.Visibility == Visibility.Visible;
     private WebView2? _trailerWeb;
     private Task<bool>? _trailerReady;
+    private System.Windows.Threading.DispatcherTimer? _trailerIdle;
     private Button? _trailerTile; // the tile that opened the player: the selector goes back to it
 
     private Button MakeTrailerTile(GameTrailer trailer)
@@ -136,6 +137,7 @@ document.onkeydown=function(e){
     private async Task OpenTrailerAsync(GameTrailer trailer)
     {
         if (TrailerOpen) return;
+        _trailerIdle?.Stop();
         TrailerOverlay.Visibility = Visibility.Visible;
         if (!await EnsureTrailerWebAsync() || _trailerWeb is null) { CloseTrailer(); Say("Não consegui abrir o trailer (falta o WebView2 do Windows)."); return; }
         if (!TrailerOpen) return; // closed while the player was starting
@@ -148,6 +150,7 @@ document.onkeydown=function(e){
     {
         Script("xenon.stop()");
         TrailerOverlay.Visibility = Visibility.Collapsed;
+        ScheduleTrailerRelease();
         // the web view held the keyboard focus (and the window's): take it back, then put the selector on the trailer tile again
         Focus();
         var tile = _trailerTile;
@@ -156,6 +159,30 @@ document.onkeydown=function(e){
             if (tile is { IsVisible: true, IsLoaded: true }) { tile.Focus(); Keyboard.Focus(tile); }
             else EnsureFocus();
         }), System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    /// <summary>The web view is several Edge processes (100 MB or more): a minute after the trailer closed it is released, and made again on the next one.</summary>
+    private void ScheduleTrailerRelease()
+    {
+        _trailerIdle ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(45) };
+        _trailerIdle.Tick -= OnTrailerIdle;
+        _trailerIdle.Tick += OnTrailerIdle;
+        _trailerIdle.Stop();
+        _trailerIdle.Start();
+    }
+
+    private void OnTrailerIdle(object? sender, EventArgs e)
+    {
+        _trailerIdle?.Stop();
+        if (TrailerOpen) return;
+        var web = _trailerWeb;
+        if (web is null) return;
+        _trailerWeb = null;
+        _trailerReady = null;
+        try { TrailerOverlay.Children.Remove(web); web.Dispose(); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+        XboxMode.Note("Player de trailer liberado (memória devolvida).");
+        _ = Task.Delay(1500).ContinueWith(_ => TrimMemory(), TaskScheduler.Default);
     }
 
     private void SeekTrailer(double seconds) => Script($"xenon.seek({seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)})");

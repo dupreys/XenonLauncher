@@ -28,6 +28,8 @@ public partial class MainWindow
         public List<int> Pids = new(); // its processes when it was last paused (to log how they ended)
         public bool NoFreeze;    // anti-cheat: only muted
         public bool WasFront;    // the game had the screen at least once
+        public int Rescues;      // times its window was brought to the front while it started (it hid, was minimized, or is a launcher waiting for Play)
+        public DateTime LastRescue = DateTime.MinValue;
         public DateTime ResumedAt = DateTime.MinValue;
         public bool Refreezing;  // after the PC woke: thawed for a few seconds so the sound stack can settle, then frozen again
     }
@@ -62,6 +64,19 @@ public partial class MainWindow
 
     private bool _background;
 
+    /// <summary>Hands back what the launcher no longer needs: a full, compacting collection (the big decoded pictures live in the large object heap) and the working set.</summary>
+    private static void TrimMemory()
+    {
+        try
+        {
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            SetProcessWorkingSetSize(System.Diagnostics.Process.GetCurrentProcess().Handle, new IntPtr(-1), new IntPtr(-1));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+    }
+
     [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
 
     /// <summary>
@@ -69,12 +84,42 @@ public partial class MainWindow
     /// often, no clock tick (nothing is seen), the memory it does not need handed back to Windows, and the look-up of the games rarer.
     /// Everything is undone the moment the launcher is in front (or its menu opens) again.
     /// </summary>
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] private static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr process, int priority);
+    private bool _menuBoost;
+    private int _gpuClass = 3; // D3DKMT_SCHEDULINGPRIORITYCLASS_NORMAL
+
+    /// <summary>
+    /// While the menu is open beside the game the launcher is what the person is looking at, and the game (frozen, but still holding the graphics card)
+    /// must not make its animations stutter: above-normal CPU priority and above-normal priority in the graphics scheduler. Back to normal on close.
+    /// </summary>
+    private void BoostForMenu(bool on)
+    {
+        if (_menuBoost == on) return;
+        _menuBoost = on;
+        ApplyPriority();
+    }
+
+    private void ApplyPriority()
+    {
+        var process = System.Diagnostics.Process.GetCurrentProcess();
+        try { process.PriorityClass = _menuBoost ? System.Diagnostics.ProcessPriorityClass.AboveNormal : _background ? System.Diagnostics.ProcessPriorityClass.BelowNormal : System.Diagnostics.ProcessPriorityClass.Normal; }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        var gpu = _menuBoost ? 4 : 3; // 4 = above normal (does not need administrator rights; the higher ones do)
+        if (gpu == _gpuClass) return;
+        try
+        {
+            var status = D3DKMTSetProcessSchedulingPriorityClass(process.Handle, gpu);
+            if (status == 0) _gpuClass = gpu;
+            XboxMode.Note($"Prioridade da placa de vídeo: classe {gpu}, retorno {status:X}");
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or System.ComponentModel.Win32Exception) { }
+    }
+
     private void SetBackgroundMode(bool on)
     {
         if (_background == on) return;
         _background = on;
-        try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = on ? System.Diagnostics.ProcessPriorityClass.BelowNormal : System.Diagnostics.ProcessPriorityClass.Normal; }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        ApplyPriority();
         _pad.SetBackground(on);
         if (on)
         {
@@ -115,6 +160,15 @@ public partial class MainWindow
                     run.Misses = 0; run.Running = true;
                     var gameFront = IsRunInFront(run, frontPath, frontWindow);
                     if (gameFront) run.WasFront = true;
+                    // Starting and the launcher still has the screen: the window of the game may be minimized (some games do it while they switch to full
+                    // screen) or be a launcher of the game waiting for Play behind us. Bring it to the front, a few times at most.
+                    else if (launcherFront && !run.WasFront && !run.IsApp && !run.Suspended && run.Rescues < 3
+                        && DateTime.UtcNow - run.Started is var since && since > TimeSpan.FromSeconds(4) && since < TimeSpan.FromSeconds(90)
+                        && DateTime.UtcNow - run.LastRescue > TimeSpan.FromSeconds(6))
+                    {
+                        run.LastRescue = DateTime.UtcNow;
+                        _ = RescueStartingGameAsync(run);
+                    }
                     // The launcher came to the front while the game was running (Home, Alt+Tab, the shell): the game is paused and muted.
                     else if (launcherFront && run.WasFront && Cfg.QuickResume && !run.Suspended && !run.IsApp && !run.Stopping && DateTime.UtcNow - run.ResumedAt > TimeSpan.FromSeconds(6)) _ = SuspendRunAsync(run);
                     continue;
@@ -132,6 +186,8 @@ public partial class MainWindow
                 }
                 else if (DateTime.UtcNow - run.Started > TimeSpan.FromSeconds(45)) // it never opened: close what is left of it
                 {
+                    // ...unless another program has the screen: a launcher the game handed over to (outside the game's folder) can take minutes to start it
+                    if (!launcherFront && !run.IsApp && DateTime.UtcNow - run.Started < TimeSpan.FromMinutes(5)) continue;
                     _runs.Remove(run.Card.Key);
                     if (run.IsApp) continue; // an app that did not show up as a process (it was already open, or hands over to another): nothing to close
                     var leftover = run.Folder;
@@ -154,6 +210,24 @@ public partial class MainWindow
         }
         catch { /* the next poll tries again */ }
         finally { _runBusy = false; }
+    }
+
+    /// <summary>A game that is starting has a window but the launcher still has the screen: restore it if it is minimized and bring it to the front.</summary>
+    private async Task RescueStartingGameAsync(GameRun run)
+    {
+        var folder = run.Folder;
+        var window = await Task.Run(() =>
+        {
+            var found = IntPtr.Zero;
+            var list = FindProcesses(folder);
+            foreach (var p in list) { try { if (found == IntPtr.Zero && p.MainWindowHandle != IntPtr.Zero) found = p.MainWindowHandle; } catch (Exception) { } }
+            foreach (var p in list) p.Dispose();
+            return found;
+        });
+        if (window == IntPtr.Zero || !_runs.ContainsKey(run.Card.Key) || run.WasFront || run.Suspended) return;
+        run.Rescues++;
+        XboxMode.Note($"{run.Card.Name}: a janela do jogo não está na frente durante a inicialização; trazendo ({run.Rescues}/3).");
+        WindowFront.BringToFront(window); // also restores it when it is minimized
     }
 
     /// <summary>Freezes and mutes the game (the launcher or the in-game menu is in front).</summary>

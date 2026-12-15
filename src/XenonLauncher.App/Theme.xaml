@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:XenonLauncher.App"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
@@ -110,13 +110,13 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter Property="Foreground" Value="White"/>
-                            <Setter TargetName="Disc" Property="Background" Value="{StaticResource AccentSoft}"/>
+                            <Setter TargetName="Disc" Property="Background" Value="{DynamicResource AccentSoft}"/>
                             <Setter TargetName="Disc" Property="BorderBrush" Value="{DynamicResource AccentEdge}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Disc" Property="Background" Value="{StaticResource AccentSoft}"/>
-                            <Setter TargetName="Disc" Property="BorderBrush" Value="{StaticResource Ring}"/>
-                            <Setter TargetName="Disc" Property="Effect" Value="{StaticResource Glow}"/>
+                            <Setter TargetName="Disc" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                            <Setter TargetName="Disc" Property="BorderBrush" Value="{DynamicResource Ring}"/>
+                            <Setter TargetName="Disc" Property="Effect" Value="{DynamicResource Glow}"/>
                             <Setter Property="Foreground" Value="White"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -177,7 +177,7 @@
                             <Setter TargetName="Mark" Property="Opacity" Value="1"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                             <Setter TargetName="Box" Property="Background" Value="{StaticResource SurfaceHi}"/>
                             <Setter Property="Foreground" Value="White"/>
                         </Trigger>
@@ -208,8 +208,8 @@
                             <Setter Property="Foreground" Value="White"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Ring}"/>
-                            <Setter TargetName="Box" Property="Effect" Value="{StaticResource GlowSoft}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ring}"/>
+                            <Setter TargetName="Box" Property="Effect" Value="{DynamicResource GlowSoft}"/>
                             <Setter Property="Foreground" Value="White"/>
                         </Trigger>
                         <MultiTrigger>
@@ -238,13 +238,13 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Box" CornerRadius="24" Background="{StaticResource AccentGrad}" BorderThickness="3" BorderBrush="Transparent" Padding="40,0">
+                    <Border x:Name="Box" CornerRadius="24" Background="{DynamicResource AccentGrad}" BorderThickness="3" BorderBrush="Transparent" Padding="40,0">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Box" Property="BorderBrush" Value="White"/>
-                            <Setter TargetName="Box" Property="Effect" Value="{StaticResource Glow}"/>
+                            <Setter TargetName="Box" Property="Effect" Value="{DynamicResource Glow}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -265,7 +265,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -292,7 +292,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Key" Property="Background" Value="{StaticResource PillSel}"/>
-                            <Setter TargetName="Key" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Key" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Key" Property="Background" Value="{StaticResource PillSel}"/>
@@ -322,8 +322,8 @@
                             <Setter Property="Foreground" Value="White"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Ring}"/>
-                            <Setter TargetName="Box" Property="Effect" Value="{StaticResource GlowSoft}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ring}"/>
+                            <Setter TargetName="Box" Property="Effect" Value="{DynamicResource GlowSoft}"/>
                             <Setter Property="Foreground" Value="White"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -345,9 +345,9 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                             <Setter TargetName="Box" Property="Background" Value="{StaticResource SurfaceHi}"/>
-                            <Setter TargetName="Box" Property="Effect" Value="{StaticResource GlowSoft}"/>
+                            <Setter TargetName="Box" Property="Effect" Value="{DynamicResource GlowSoft}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -367,7 +367,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -410,9 +410,9 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                             <Setter TargetName="Box" Property="Background" Value="{StaticResource SurfaceHi}"/>
-                            <Setter TargetName="Box" Property="Effect" Value="{StaticResource GlowSoft}"/>
+                            <Setter TargetName="Box" Property="Effect" Value="{DynamicResource GlowSoft}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -436,8 +436,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Ring}"/>
-                            <Setter TargetName="Frame" Property="Effect" Value="{StaticResource Glow}"/>
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ring}"/>
+                            <Setter TargetName="Frame" Property="Effect" Value="{DynamicResource Glow}"/>
                             <Trigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
@@ -473,8 +473,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Ring}"/>
-                            <Setter TargetName="Frame" Property="Effect" Value="{StaticResource GlowSoft}"/>
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ring}"/>
+                            <Setter TargetName="Frame" Property="Effect" Value="{DynamicResource GlowSoft}"/>
                             <Trigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
@@ -519,8 +519,8 @@
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Key" Property="Background" Value="#33507A"/>
-                            <Setter TargetName="Key" Property="BorderBrush" Value="{StaticResource Ring}"/>
-                            <Setter TargetName="Key" Property="Effect" Value="{StaticResource GlowSoft}"/>
+                            <Setter TargetName="Key" Property="BorderBrush" Value="{DynamicResource Ring}"/>
+                            <Setter TargetName="Key" Property="Effect" Value="{DynamicResource GlowSoft}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -540,7 +540,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -561,9 +561,9 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                             <Setter TargetName="Frame" Property="Background" Value="{StaticResource SurfaceHi}"/>
-                            <Setter TargetName="Frame" Property="Effect" Value="{StaticResource GlowSoft}"/>
+                            <Setter TargetName="Frame" Property="Effect" Value="{DynamicResource GlowSoft}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -642,7 +642,7 @@
                             </DataTrigger.ExitActions>
                         </DataTrigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                             <Trigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
@@ -720,6 +720,144 @@
         </Setter>
     </Style>
 
+    <!-- Galeria look: portrait cover; the one in focus is covered by its wallpaper (wide, over the neighbours) without moving them -->
+    <Style x:Key="CarouselTile" TargetType="Button">
+        <Setter Property="Margin" Value="0,0,34,0"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="Frame" Width="{DynamicResource CarTileW}" Height="{DynamicResource CarTileH}" CornerRadius="24" Background="Transparent">
+                            <Grid local:Round.Radius="24">
+                                <TextBlock Text="{Binding Initial}" FontSize="64" FontWeight="Bold" Foreground="#E6FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <local:TiltedCover x:Name="Tilt" Source="{Binding Portrait}" Fill="{Binding PlaceholderBrush}" Dim="{Binding IsNotInstalled}"/>
+                                <StackPanel HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12,0,12,12" IsHitTestVisible="False">
+                                    <Border Visibility="{Binding PausedVisibility}" Background="#E6B8860B" CornerRadius="8" Padding="9,3" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding PausedText}" FontSize="13" FontWeight="Bold" Foreground="White"/>
+                                    </Border>
+                                    <Border Visibility="{Binding OpenVisibility}" Background="#E61E8E4E" CornerRadius="8" Padding="9,3" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding OpenText}" FontSize="13" FontWeight="Bold" Foreground="White"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Text="&#xE735;" Style="{StaticResource Icon}" FontSize="22" Foreground="#FFD84D" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0"
+                                           Visibility="{Binding FavoriteVisibility}"/>
+                            </Grid>
+                        </Border>
+                        <Border x:Name="Stage" Width="{DynamicResource CarStageW}" Height="{DynamicResource CarStageH}" Margin="{DynamicResource CarStageMargin}" CornerRadius="28" BorderThickness="4" BorderBrush="White" Background="{StaticResource Surface}"
+                                Opacity="0" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform><ScaleTransform x:Name="StageZoom" ScaleX="0.9" ScaleY="0.9"/></Border.RenderTransform>
+                            <Grid local:Round.Radius="24" Background="{Binding PlaceholderBrush}">
+                                <!-- the wallpaper fills the whole block (the sides of a very wide one are cut) -->
+                                <Image Source="{Binding WideOrCover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="Linear"/>
+                                <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16,16,16,0" IsHitTestVisible="False">
+                                    <Border Visibility="{Binding PausedVisibility}" Background="#E6B8860B" CornerRadius="8" Padding="9,3" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding PausedText}" FontSize="14" FontWeight="Bold" Foreground="White"/>
+                                    </Border>
+                                    <Border Visibility="{Binding OpenVisibility}" Background="#E61E8E4E" CornerRadius="8" Padding="9,3" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding OpenText}" FontSize="14" FontWeight="Bold" Foreground="White"/>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Stage" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16"/>
+                                        <DoubleAnimation Storyboard.TargetName="Frame" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"/>
+                                        <DoubleAnimation Storyboard.TargetName="StageZoom" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.18"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="StageZoom" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.18"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Stage" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="Frame" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14"/>
+                                        <DoubleAnimation Storyboard.TargetName="StageZoom" Storyboard.TargetProperty="ScaleX" To="0.9" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="StageZoom" Storyboard.TargetProperty="ScaleY" To="0.9" Duration="0:0:0.12"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="Margin" Value="{DynamicResource CarFocusMargin}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+
+    <!-- Estante look: tall cover; the one in focus grows (1.27x, over its neighbours, without moving them) with a white ring and a glow -->
+    <Style x:Key="PortraitTile" TargetType="Button">
+        <Setter Property="Margin" Value="0,0,26,0"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid x:Name="Zoomer" RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform><ScaleTransform x:Name="Zoom" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+                        <Border x:Name="Frame" Width="{DynamicResource CarTileW}" Height="{DynamicResource CarTileH}" CornerRadius="24" Background="{StaticResource Surface}">
+                            <Grid local:Round.Radius="24" Background="{Binding PlaceholderBrush}">
+                                <TextBlock Text="{Binding Initial}" FontSize="64" FontWeight="Bold" Foreground="#E6FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Image Source="{Binding Portrait}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="LowQuality"/>
+                                <Border Visibility="{Binding DimVisibility}" Background="#A006080C" IsHitTestVisible="False"/>
+                                <StackPanel HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12,0,12,12" IsHitTestVisible="False">
+                                    <Border Visibility="{Binding PausedVisibility}" Background="#E6B8860B" CornerRadius="8" Padding="9,3" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding PausedText}" FontSize="13" FontWeight="Bold" Foreground="White"/>
+                                    </Border>
+                                    <Border Visibility="{Binding OpenVisibility}" Background="#E61E8E4E" CornerRadius="8" Padding="9,3" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding OpenText}" FontSize="13" FontWeight="Bold" Foreground="White"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Text="&#xE735;" Style="{StaticResource Icon}" FontSize="22" Foreground="#FFD84D" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0"
+                                           Visibility="{Binding FavoriteVisibility}"/>
+                            </Grid>
+                        </Border>
+                        <Border x:Name="Ring" Margin="-6" CornerRadius="28" BorderThickness="4" BorderBrush="White" Opacity="0" IsHitTestVisible="False"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Frame" Property="Effect" Value="{DynamicResource Glow}"/>
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="Zoom" Storyboard.TargetProperty="ScaleX" To="1.27" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="Zoom" Storyboard.TargetProperty="ScaleY" To="1.27" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.1"/>
+                                        <DoubleAnimation Storyboard.TargetName="Zoom" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="Zoom" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Row of the "recently played" list and of the side panel on the home -->
     <!-- Card-like button of the quick menu (Select / profile): glass, ring and glow on focus -->
     <Style x:Key="QuickTile" TargetType="Button">
@@ -736,9 +874,9 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                             <Setter TargetName="Box" Property="Background" Value="{StaticResource SurfaceHi}"/>
-                            <Setter TargetName="Box" Property="Effect" Value="{StaticResource GlowSoft}"/>
+                            <Setter TargetName="Box" Property="Effect" Value="{DynamicResource GlowSoft}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -759,7 +897,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                             <Setter TargetName="Box" Property="Background" Value="{StaticResource SurfaceHi}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -781,7 +919,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -802,7 +940,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="#5BE085"/>
@@ -827,7 +965,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Ring}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ring}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

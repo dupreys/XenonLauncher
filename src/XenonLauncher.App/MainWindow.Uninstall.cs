@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -36,7 +36,7 @@ public partial class MainWindow
         now.EnsureCoverLoaded();
         DChip.Text = "✓  " + (now.Game.NotInstalled ? "Você tem este jogo" : "Instalado no seu computador");
         DetailPlay.Content = now.Game.NotInstalled ? "Instalar" : "Jogar";
-        DetailBg.Source = now.Wide ?? now.Cover ?? DetailBg.Source;
+        DetailBg.Source = now.HeroArt ?? DetailBg.Source;
         UpdateUninstallButton(now);
         BuildInfo(now, null);
         _ = LoadDetailsAsync(now, _detailVersion);

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Text.RegularExpressions;
@@ -23,6 +23,7 @@ public partial class MainWindow
     private string _section = "General";
     private int _rowIndex;
     private bool _modesOpen; // the list of screen modes is open in place of the System rows
+    private bool _hideOpen; // the list of pages and tabs to hide is open in place of the Aparência rows
     private bool _langOpen; // the language list is open in place of the Interface rows
     private UIElement? _settingsOrigin;
 
@@ -101,6 +102,7 @@ public partial class MainWindow
         ApplyMouseMode();
         ApplyAccent();
         ApplyHomeStyle();
+        ApplyMenuVisibility();
         Clock.Visibility = ClockDivider.Visibility = Cfg.ShowClock ? Visibility.Visible : Visibility.Collapsed;
         UpdateClock();
         ShowHints();
@@ -188,6 +190,7 @@ public partial class MainWindow
     {
         _section = tag;
         _langOpen = false;
+        _hideOpen = false;
         _modesOpen = false;
         _storageDrive = null;
         SecGeneral.IsChecked = tag == "General";
@@ -399,15 +402,63 @@ public partial class MainWindow
             });
     }
 
+    private static readonly (string Key, string Name)[] MenuPages = { ("Search", "Pesquisar"), ("Store", "Loja"), ("Friends", "Amigos"), ("Achievements", "Conquistas") };
+    private static readonly (string Key, string Name)[] LibraryTabs = { ("Recent", "Recentes"), ("Favorites", "Favoritos"), ("Steam", "Steam"), ("Epic", "Epic"), ("GOG", "GOG"), ("Manual", "Manual"), ("Apps", "Apps") };
+
+    private bool PageHidden(string key) => Cfg.HiddenPages.Contains(key);
+
+    private bool TabHidden(string key) => Cfg.HiddenTabs.Contains(key);
+
+    /// <summary>A switch that shows or hides a page of the menu or a tab of the Biblioteca (the pages and tabs LB/RB and LT/RT walk through follow it).</summary>
+    private void MenuToggle(string title, string key, List<string> hidden, string? sub = null) =>
+        Toggle(title, sub, () => !hidden.Contains(key), v =>
+        {
+            hidden.Remove(key);
+            if (!v) hidden.Add(key);
+        }, ApplyMenuVisibility);
+
+    /// <summary>Submenu of the "Ocultar páginas e abas" row: one switch per page of the menu and per tab of the Biblioteca, and a way back.</summary>
+    private void BuildHideList()
+    {
+        foreach (var (key, name) in MenuPages) MenuToggle("Página " + name, key, Cfg.HiddenPages);
+        foreach (var (key, name) in LibraryTabs) MenuToggle("Aba " + name, key, Cfg.HiddenTabs);
+        AddRow("Voltar", "Volta para as opções de Aparência.", null, () => { _hideOpen = false; Rebuild(0); });
+    }
+
+    /// <summary>The hidden pages leave the menu and the hidden tabs leave the Biblioteca.</summary>
+    private void ApplyMenuVisibility()
+    {
+        NavSearch.Visibility = PageHidden("Search") ? Visibility.Collapsed : Visibility.Visible;
+        NavStore.Visibility = PageHidden("Store") ? Visibility.Collapsed : Visibility.Visible;
+        NavFriends.Visibility = PageHidden("Friends") ? Visibility.Collapsed : Visibility.Visible;
+        NavAch.Visibility = PageHidden("Achievements") ? Visibility.Collapsed : Visibility.Visible;
+        // a hidden tab that is open: back to Instalados
+        if (_tab != "Search" && TabHidden(_tab)) { _tab = "Installed"; if (_page == "Library") ApplyLibraryView(); }
+        else ApplyTabVisibility();
+    }
+
+    private void ApplyTabVisibility()
+    {
+        TabRecent.Visibility = TabHidden("Recent") ? Visibility.Collapsed : Visibility.Visible;
+        TabFavorites.Visibility = TabHidden("Favorites") ? Visibility.Collapsed : Visibility.Visible;
+        TabSteam.Visibility = TabHidden("Steam") ? Visibility.Collapsed : Visibility.Visible;
+        TabEpic.Visibility = TabHidden("Epic") ? Visibility.Collapsed : Visibility.Visible;
+        TabGog.Visibility = GogTabVisible() && !TabHidden("GOG") ? Visibility.Visible : Visibility.Collapsed;
+        TabManual.Visibility = TabHidden("Manual") ? Visibility.Collapsed : Visibility.Visible;
+        TabApps.Visibility = TabHidden("Apps") ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     /// <summary>Aparência: size, clock, hints, sounds and colours.</summary>
     private void BuildLook()
     {
-        AddRow("Visual da tela inicial", "Clássico: título grande sobre a arte do jogo. Hub: trilho de ícones, cartão do jogo e cards de conquistas e da semana. Console: abas no topo, prateleira de jogos e cards. Troca na hora.", Text(HomeLookName(Cfg.HomeLook)), () =>
+        if (_hideOpen) { BuildHideList(); return; }
+        AddRow("Visual da tela inicial", "Clássico: título grande sobre a arte do jogo. Estante: abas no topo, o jogo em foco com uma ficha (conquistas, tempo de jogo) e uma prateleira de capas 600x900 em que a do jogo em foco cresce. Console: abas no topo, prateleira de jogos e cards. Galeria: carrossel de capas; o jogo em foco troca a capa pelo wallpaper. Troca na hora.", Text(HomeLookName(Cfg.HomeLook)), () =>
         {
             Cfg.HomeLook = HomeLooks[(Array.IndexOf(HomeLooks, Cfg.HomeLook) + 1) % HomeLooks.Length];
             App.Store.Save(Cfg);
             ApplyHomeStyle();
             Rebuild(_rowIndex);
+            if (Cfg.HomeLook is "Carousel" or "Shelf") _ = DownloadArtAsync(_all.Select(c => c.Game).ToList(), new List<Game>()); // the tall (600x900) covers of the Galeria and the Estante
         });
         AddRow("Escala da interface", "Tamanho de textos, menus e cards: 100% para monitores pequenos, 200% para TV. ◀ ▶ ajusta.", Text(Cfg.UiScale + "%"), () => StepUiScale(Cfg.UiScale >= 200 ? -100 : 10));
         ((Button)SetRows.Children[^1]).Tag = "uiscale";
@@ -418,6 +469,9 @@ public partial class MainWindow
             ApplyAccent();
             Rebuild(_rowIndex);
         });
+        var hiddenCount = Cfg.HiddenPages.Count + Cfg.HiddenTabs.Count;
+        AddRow("Ocultar páginas e abas", "Escolha o que sai do menu e da Biblioteca. LB/RB e LT/RT pulam o que estiver escondido.",
+            Text(hiddenCount == 0 ? "Nenhuma" : hiddenCount + " " + XenonLauncher.Core.AppTexts.T(hiddenCount == 1 ? "oculta" : "ocultas")), () => { _hideOpen = true; Rebuild(0); });
         Toggle("Mostrar o relógio", "Horário no canto superior direito.", () => Cfg.ShowClock, v => Cfg.ShowClock = v, ApplyLook);
         if (Cfg.ShowClock)
             Toggle("Relógio de 12 horas", "Mostra o horário como 3:20 PM em vez de 15:20.", () => Cfg.Clock12Hour, v => Cfg.Clock12Hour = v, UpdateClock);
@@ -448,7 +502,7 @@ public partial class MainWindow
         Toggle("Quick Resume", "Ao voltar ao launcher, o jogo aberto é pausado (congelado e sem som) e fica em Jogos abertos até você continuar.", () => Cfg.QuickResume, v => Cfg.QuickResume = v);
         if (Cfg.QuickResume)
         {
-            if (!NewLook) // Hub and Console always show the open games at the start of Recentes
+            if (!NewLook) // Estante, Console and Galeria always show the open games at the start of Recentes
             AddRow("Onde ficam os jogos abertos", "Faixa própria acima de Recentes, ou no começo da linha de Recentes.", Text(Cfg.QuickResumePlace == "Row" ? "Em Recentes" : "Faixa própria"), () =>
             {
                 Cfg.QuickResumePlace = Cfg.QuickResumePlace == "Row" ? "Strip" : "Row";
