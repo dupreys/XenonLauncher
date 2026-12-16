@@ -1,4 +1,4 @@
-namespace XenonLauncher.Core;
+﻿namespace XenonLauncher.Core;
 
 /// <summary>
 /// A game from any provider. <see cref="Source"/> + <see cref="Id"/> is the unique key.
@@ -53,4 +53,11 @@ public sealed record Game(
 
     /// <summary>GOG: the name in the store address (gog.com/game/&lt;slug&gt;), for the store link of a game that is not installed.</summary>
     public string? Slug { get; init; }
+
+    /// <summary>Emulator games: the platform key ("snes"), the ROM file, and what opens it ("RetroArch (snes9x)").</summary>
+    public string? Platform { get; init; }
+    public string? RomPath { get; init; }
+    public string? EmulatorName { get; init; }
+    public string? PlatformName { get; init; }
+    public string? PlatformShort { get; init; }
 }

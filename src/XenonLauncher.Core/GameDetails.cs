@@ -59,6 +59,8 @@ public static class GameInfo
             return details with { PlayersNow = ParsePlayerCount(await playersTask), PlaytimeMinutes = playtime };
         }
 
+        if (game.Source == "Emulator") return XenonLauncher.Core.Emulation.LaunchBox.DetailsFor(game) ?? new GameDetails(); // the LaunchBox Games Database, read from the file kept on this computer
+
         if (Cache.TryGetValue(key, out var cached)) return cached;
 
         // GOG: the store's own text first; every other store (and GOG without a text) borrows the Steam page of the game with the same name.

@@ -8,8 +8,11 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>XenonLauncher.App</RootNamespace>
     <AssemblyName>XenonLauncher</AssemblyName>
-    <Version>1.0.8</Version>
+    <Version>1.0.9</Version>
     <TieredPGO>false</TieredPGO>
+    <!-- Published with a runtime (dotnet publish -r win-x64): the code is compiled ahead of time, so the launcher opens faster and does not stutter
+         the first time each screen is shown (the JIT would compile it then). Without a runtime (dotnet run) this does nothing. -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <ServerGarbageCollector>false</ServerGarbageCollector>
     <TieredCompilationQuickJitForLoops>true</TieredCompilationQuickJitForLoops>
@@ -27,6 +30,7 @@
   <ItemGroup>
     <Resource Include="Assets\xenon.ico" />
     <Resource Include="Assets\logo.png" />
+    <Resource Include="Assets\Consoles\*.png" />
     <Resource Include="Assets\Fonts\*.otf" />
     <Resource Include="Assets\Sounds\*.wav" />
     <Resource Include="Assets\hls.min.js" />

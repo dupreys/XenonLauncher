@@ -1,4 +1,4 @@
-<Window x:Class="XenonLauncher.App.DesktopSettingsWindow"
+﻿<Window x:Class="XenonLauncher.App.DesktopSettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Configurações" Icon="Assets/xenon.ico" Width="760" Height="760" MinWidth="560" MinHeight="420"
@@ -220,7 +220,7 @@
                 <Border Style="{StaticResource DSettingCard}">
                     <StackPanel>
                         <CheckBox x:Name="CheckUpdates" Content="Verificar atualizações ao abrir (uma vez por dia)" Click="OnUpdateOptions"/>
-                        <CheckBox x:Name="AutoDownload" Content="Baixar a atualização sozinho, em segundo plano" Margin="0,8,0,0" Click="OnUpdateOptions"/>
+                        <CheckBox x:Name="AutoDownload" Content="Atualizar sozinho: ao abrir, baixa e instala a versão nova na hora" Margin="0,8,0,0" Click="OnUpdateOptions"/>
                         <TextBlock x:Name="UpdateText" FontSize="12" Foreground="{DynamicResource DTextSoft}" Margin="0,10,0,8" TextWrapping="Wrap"/>
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="UpdateNowButton" Style="{StaticResource DButton}" Content="Verificar agora" Click="OnUpdateNow" Margin="0,0,8,0"/>

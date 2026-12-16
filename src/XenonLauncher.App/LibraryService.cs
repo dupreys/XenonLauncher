@@ -42,6 +42,7 @@ internal sealed class LibraryService
             new EpicProvider(),
             new GogProvider(() => GogProvider.ReadRegistry().Concat(App.Settings.GogInstalls.Select(g => g.ToEntry())).ToList()),
             new ManualProvider(() => App.Settings.ManualGames),
+            new XenonLauncher.Core.Emulation.EmulatorProvider(() => App.Settings.Emulators, () => App.Settings.RomFolders, () => App.Settings.EsdeChoices, () => App.Settings.LaunchBoxMetadata),
         };
     }
 
@@ -231,7 +232,7 @@ internal sealed class LibraryService
         catch (GogSignInException) { App.Settings.GogTokens = null; GogProblem = "signin"; SaveSettings(); return null; }
     }
 
-    public bool AnyStoreFound => _providers.Any(p => p.Name != ManualProvider.ProviderName && p.IsAvailable);
+    public bool AnyStoreFound => _providers.Any(p => p.Name is not (ManualProvider.ProviderName or XenonLauncher.Core.Emulation.EmulatorProvider.ProviderName) && p.IsAvailable);
 
     private static HttpClient CreateHttp()
     {
@@ -348,11 +349,11 @@ internal sealed class LibraryService
                 return string.Join("  ·  ", ArtOrder.Where(_stores.ContainsKey).Select(s => $"{StoreName(s)} {_stores[s].Done}/{_stores[s].Total}"));
         }
 
-        private static string StoreName(string s) => s == "Manual" ? "Adicionados" : s;
+        private static string StoreName(string s) => s == "Manual" ? "Adicionados" : s == "Emulator" ? "Emulados" : s;
     }
 
     /// <summary>Stores in the order their pictures are downloaded.</summary>
-    private static readonly string[] ArtOrder = { "Steam", "Epic", "GOG", "Manual" };
+    private static readonly string[] ArtOrder = { "Steam", "Epic", "GOG", "Manual", "Emulator" };
 
     public ArtProgress Art { get; } = new();
     private readonly HashSet<string> _artDone = new();

@@ -44,6 +44,10 @@ public partial class DesktopWindow : Window
     private bool _runBusy;
     private bool _building;
     private string _nav = "Installed"; // opens on the games installed on this computer
+    private string? _emuFolder; // Emulados: the platform whose games are open (null: the list of consoles)
+
+    private static bool IsStoreGame(GameCard c) => c.Game.Source is "Steam" or "Epic" or "GOG";
+    private bool EmuRoot => _nav == "Emulator" && _emuFolder is null && SearchBox.Text.Trim().Length == 0;
     private SortBy _sort = SortBy.Name;
     private bool _descending;
     private GameCard? _selected;
@@ -94,6 +98,9 @@ public partial class DesktopWindow : Window
         ShowDetails(null);
         await RefreshAsync();
         _ = StartUpdateWatchAsync();
+        Action launchBoxChanged = () => Dispatcher.BeginInvoke(new Action(() => _ = RefreshAsync())); // information or pictures of the emulated games arrived
+        XenonLauncher.Core.Emulation.LaunchBox.Changed += launchBoxChanged;
+        Closed += (_, _) => XenonLauncher.Core.Emulation.LaunchBox.Changed -= launchBoxChanged;
         SearchBox.Focus();
     }
 
@@ -114,14 +121,12 @@ public partial class DesktopWindow : Window
         ("Installed", "", "Instalados"),
         ("All", "", "Todos os jogos"),
         ("Favorites", "", "Favoritos"),
-        ("Recent", "", "Jogados recentemente"),
-        ("Updates", "\uE898", "Com atualização"),
-        ("Open", "\uE768", "Abertos"),
         ("-", "", "Lojas"),
         ("Steam", "", "Steam"),
         ("Epic", "", "Epic Games"),
         ("GOG", "", "GOG"),
         ("Manual", "", "Adicionados por mim"),
+        ("Emulator", "\uE7FC", "Emulados"),
         ("-", "", "Steam online"),
         ("Store", "", "Loja"),
         ("Friends", "", "Amigos"),
@@ -134,6 +139,7 @@ public partial class DesktopWindow : Window
 
     private void BuildNav()
     {
+        if (_nav is "Recent" or "Updates" or "Open") _nav = "Installed"; // those lists are not in the menu any more
         _building = true;
         NavList.Items.Clear();
         _navCounts.Clear();
@@ -166,9 +172,13 @@ public partial class DesktopWindow : Window
         {
             var cell = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 10, 0), ToolTip = XenonLauncher.Core.AppTexts.T(item.Label) };
             cell.Children.Add(new TextBlock { Text = item.Icon, FontFamily = char.IsSurrogate(item.Icon[0]) ? new FontFamily("Segoe UI Emoji") : (FontFamily)FindResource("IconFont"), FontSize = 17, VerticalAlignment = VerticalAlignment.Center });
-            TopNav.Items.Add(new ListBoxItem { Content = cell, Tag = item.Key });
+            cell.Children.Add(new TextBlock { Text = XenonLauncher.Core.AppTexts.T(item.Label), FontSize = 13, Margin = new Thickness(8, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed, Tag = "label" });
+            var topItem = new ListBoxItem { Content = cell, Tag = item.Key, ToolTip = XenonLauncher.Core.AppTexts.T(item.Label) };
+            ToolTipService.SetInitialShowDelay(topItem, 120);
+            TopNav.Items.Add(topItem);
         }
         SelectNav(_nav);
+        RefreshTopLabels();
         _building = false;
     }
 
@@ -180,8 +190,17 @@ public partial class DesktopWindow : Window
             if ((string?)item.Tag == key) { TopNav.SelectedItem = item; return; }
     }
 
+    /// <summary>The Steam style menu is only icons: the chosen one also shows its name (the others show it when the mouse rests on them).</summary>
+    private void RefreshTopLabels()
+    {
+        foreach (var item in TopNav.Items.OfType<ListBoxItem>())
+            if (item.Content is StackPanel panel && panel.Children.OfType<TextBlock>().FirstOrDefault(t => (t.Tag as string) == "label") is { } label)
+                label.Visibility = ReferenceEquals(item, TopNav.SelectedItem) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void OnTopNavChanged(object sender, SelectionChangedEventArgs e)
     {
+        RefreshTopLabels();
         if (_building || TopNav.SelectedItem is not ListBoxItem { Tag: string key } || key == _nav) return;
         SelectNav(key); // moves the side list too, which does the work
         if (_nav != key) OnNavChanged(NavList, e);
@@ -191,6 +210,7 @@ public partial class DesktopWindow : Window
     {
         if (_building || NavList.SelectedItem is not ListBoxItem { Tag: string key }) return;
         _nav = key;
+        _emuFolder = null;
         AddGameButton.Visibility = key == "Manual" ? Visibility.Visible : _layout == "Steam" ? Visibility.Hidden : Visibility.Collapsed; // Steam style keeps the space, so the top menu does not jump
         if (IsPage(key)) { ShowPage(); return; }
         ShowGames();
@@ -269,12 +289,16 @@ public partial class DesktopWindow : Window
     {
         IEnumerable<GameCard> cards = _nav switch
         {
-            "Installed" => _installed.Values,
+            "Installed" => _installed.Values.Where(IsStoreGame),
             "Favorites" => AllCards.Where(c => c.IsFavorite),
             "Recent" => _installed.Values.Where(c => c.LastPlayed is { } p && p.Year > 2000),
             "Updates" => _installed.Values.Where(c => GameUpdates.Has(c.Game)),
             "Open" => _installed.Values.Where(c => _runs.ContainsKey(c.Key)),
-            "Steam" or "Epic" or "GOG" or "Manual" => AllCards.Where(c => c.Game.Source == _nav),
+            "Emulator" when EmuRoot => AllCards.Where(c => c.Game.Source == "Emulator").GroupBy(c => c.Game.Platform ?? "")
+                .OrderBy(g => g.First().Game.PlatformName, StringComparer.CurrentCultureIgnoreCase)
+                .Select(g => MainWindow.EmulatorFolderCard(g.Key, g.First().Game, g.Count())).ToList(),
+            "Emulator" when _emuFolder is not null && SearchBox.Text.Trim().Length == 0 => AllCards.Where(c => c.Game.Source == "Emulator" && c.Game.Platform == _emuFolder),
+            "Steam" or "Epic" or "GOG" or "Manual" or "Emulator" => AllCards.Where(c => c.Game.Source == _nav),
             _ => AllCards,
         };
         var query = SearchBox.Text.Trim();
@@ -301,7 +325,10 @@ public partial class DesktopWindow : Window
     {
         if (IsPage(_nav)) { UpdateCounts(); if (_nav == "Achievements") FillAchGames(); return; } // those pages are not a list of games
         var keep = _selected?.Key;
-        var list = Sorted(Filtered());
+        var root = EmuRoot;
+        var list = root ? Filtered().ToList() : Sorted(Filtered());
+        if (_nav == "Emulator" && _emuFolder is not null && !root && SearchBox.Text.Trim().Length == 0)
+            list.Insert(0, new GameCard(new Game("EmulatorFolder", "back", "‹ " + AppTexts.T("Plataformas")) { Platform = "", EmulatorName = "" })); // the way back to the consoles
         GameList.ItemsSource = list;
         if (keep is not null && list.FirstOrDefault(c => c.Key == keep) is { } same) GameList.SelectedItem = same;
         else if (_selected is not null) ShowDetails(null);
@@ -311,7 +338,8 @@ public partial class DesktopWindow : Window
             EmptyText.Text = _nav == "Manual" && SearchBox.Text.Trim().Length == 0 ? "Nenhum jogo adicionado ainda. Use \"Adicionar jogo\" na barra de cima e escolha o .exe." : "Nenhum jogo nesta lista.";
 
         UpdateCounts();
-        StatusText.Text = list.Count == 1 ? "1 jogo" : $"{list.Count} jogos";
+        var shownCount = list.Count(c => c.Game.Source != "EmulatorFolder");
+        StatusText.Text = root ? (list.Count == 1 ? "1 plataforma" : $"{list.Count} plataformas") : shownCount == 1 ? "1 jogo" : $"{shownCount} jogos";
         if (_selected is not null) StatusText.Text += "   ·   1 selecionado";
     }
 
@@ -319,12 +347,12 @@ public partial class DesktopWindow : Window
     {
         void Set(string key, int count) { if (_navCounts.TryGetValue(key, out var box)) box.Text = count.ToString(CultureInfo.CurrentCulture); }
         Set("All", AllCards.Count());
-        Set("Installed", _installed.Count);
+        Set("Installed", _installed.Values.Count(IsStoreGame));
         Set("Favorites", AllCards.Count(c => c.IsFavorite));
         Set("Recent", _installed.Values.Count(c => c.LastPlayed is { } p && p.Year > 2000));
         Set("Updates", _installed.Values.Count(c => GameUpdates.Has(c.Game)));
         Set("Open", _installed.Values.Count(c => _runs.ContainsKey(c.Key)));
-        foreach (var store in new[] { "Steam", "Epic", "GOG", "Manual" }) Set(store, AllCards.Count(c => c.Game.Source == store));
+        foreach (var store in new[] { "Steam", "Epic", "GOG", "Manual", "Emulator" }) Set(store, AllCards.Count(c => c.Game.Source == store));
     }
 
     // ---- Command bar and sorting -----------------------------------------------------------------------------------------
@@ -481,12 +509,35 @@ public partial class DesktopWindow : Window
 
     private void OnGameChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (GameList.SelectedItem is GameCard card) ShowDetails(card);
+        if (GameList.SelectedItem is GameCard card) ShowDetails(card.Game.Source == "EmulatorFolder" ? null : card); // a console folder has no details: it is opened (double click, Enter)
+    }
+
+    /// <summary>Opens a console folder of the Emulados list (or goes back to the consoles); true when the item was one.</summary>
+    private bool OpenEmuFolder(GameCard? card)
+    {
+        if (card is not { Game.Source: "EmulatorFolder" }) return false;
+        var back = string.IsNullOrEmpty(card.Game.Platform);
+        var from = _emuFolder;
+        _emuFolder = back ? null : card.Game.Platform;
+        ApplyView();
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            var target = back ? GameList.Items.OfType<GameCard>().FirstOrDefault(c => c.Game.Platform == from) : GameList.Items.OfType<GameCard>().Skip(1).FirstOrDefault() ?? GameList.Items.OfType<GameCard>().FirstOrDefault();
+            if (target is null) return;
+            GameList.SelectedItem = target;
+            GameList.ScrollIntoView(target);
+            (GameList.ItemContainerGenerator.ContainerFromItem(target) as ListBoxItem)?.Focus();
+        }), DispatcherPriority.Loaded);
+        return true;
     }
 
     private void OnGameDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is DependencyObject source && FindItem(source) is not null && _selected is { } card) PlayOrStop(card);
+        if (e.OriginalSource is DependencyObject source && FindItem(source) is not null)
+        {
+            if (OpenEmuFolder(GameList.SelectedItem as GameCard)) return;
+            if (_selected is { } card) PlayOrStop(card);
+        }
     }
 
     private static ListBoxItem? FindItem(DependencyObject? element)
@@ -497,7 +548,9 @@ public partial class DesktopWindow : Window
 
     private void OnGameKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && _selected is { } card) { PlayOrStop(card); e.Handled = true; }
+        if (e.Key == Key.Enter && OpenEmuFolder(GameList.SelectedItem as GameCard)) e.Handled = true;
+        else if ((e.Key == Key.Back || e.Key == Key.Escape) && _nav == "Emulator" && _emuFolder is not null) { OpenEmuFolder(new GameCard(new Game("EmulatorFolder", "back", "") { Platform = "" })); e.Handled = true; }
+        else if (e.Key == Key.Enter && _selected is { } card) { PlayOrStop(card); e.Handled = true; }
         else if (e.Key == Key.Up && GameList.SelectedIndex == 0) { SearchBox.Focus(); e.Handled = true; }
     }
 
@@ -550,8 +603,16 @@ public partial class DesktopWindow : Window
         if (_nav == "Updates") ApplyView(); else UpdateCounts();
     }
 
+    /// <summary>The games this window opened are marked as open in the lists (a green dot, and "Aberto" in the table).</summary>
+    private void SyncRunState()
+    {
+        foreach (var c in AllCards.Concat(_installed.Values).Distinct())
+            c.SetRunState(_runs.ContainsKey(c.Key), false);
+    }
+
     private void UpdateButtons()
     {
+        SyncRunState();
         if (_selected is not { } card) return;
         PlayButton.Content = _runs.TryGetValue(card.Key, out var run)
             ? (run.Stopping ? "Parando…" : run.Running ? "Parar" : DateTime.UtcNow - run.Started > TimeSpan.FromSeconds(8) ? "Forçar fechamento" : "Iniciando…")

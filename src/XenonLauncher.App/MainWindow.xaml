@@ -214,6 +214,7 @@
                     <ToggleButton x:Name="TabEpic" Style="{StaticResource TabPill}" Content="Epic" Tag="Epic" Click="OnTabClick"/>
                     <ToggleButton x:Name="TabGog" Style="{StaticResource TabPill}" Content="GOG" Tag="GOG" Click="OnTabClick"/>
                     <ToggleButton x:Name="TabManual" Style="{StaticResource TabPill}" Content="Adicionados" Tag="Manual" Click="OnTabClick"/>
+                    <ToggleButton x:Name="TabEmu" Style="{StaticResource TabPill}" Content="Emulados" Tag="Emulator" Click="OnTabClick"/>
                     <ToggleButton x:Name="TabApps" Style="{StaticResource TabPill}" Content="Aplicativos" Tag="Apps" Click="OnTabClick"/>
                 </StackPanel>
             </StackPanel>
@@ -513,6 +514,7 @@
                 <ToggleButton x:Name="SecGeneral" Style="{StaticResource SideItem}" Content="Geral" Tag="General" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
                 <ToggleButton x:Name="SecLook" Style="{StaticResource SideItem}" Content="Aparência" Tag="Look" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
                 <ToggleButton x:Name="SecGames" Style="{StaticResource SideItem}" Content="Jogos" Tag="Games" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
+                <ToggleButton x:Name="SecEmu" Style="{StaticResource SideItem}" Content="Emuladores" Tag="Emulators" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
                 <ToggleButton x:Name="SecIntegrations" Style="{StaticResource SideItem}" Content="Contas" Tag="Integrations" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
                 <ToggleButton x:Name="SecSystem" Style="{StaticResource SideItem}" Content="Sistema" Tag="System" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
             </StackPanel>
@@ -849,6 +851,21 @@
                     </ScrollViewer>
                 </DockPanel>
             </Border>
+        </Grid>
+
+        <!-- Adicionar um jogo: navegador de discos e pastas, lido com o controle (A abre/adiciona, B volta) -->
+        <Grid x:Name="FileBrowser" Grid.RowSpan="2" Visibility="Collapsed" Panel.ZIndex="92" Background="#F506080C" Focusable="True">
+            <DockPanel Margin="180,80,180,60">
+                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,26">
+                    <TextBlock x:Name="FbKicker" Text="Adicionar um jogo" FontSize="22" Foreground="{StaticResource TextSoft}"/>
+                    <TextBlock x:Name="FbTitle" FontSize="44" FontWeight="Bold" Foreground="White" Margin="0,4,0,6"/>
+                    <TextBlock x:Name="FbPath" FontSize="20" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <TextBlock x:Name="FbHint" DockPanel.Dock="Bottom" FontSize="20" Foreground="{StaticResource TextSoft}" Margin="0,18,0,0"/>
+                <ScrollViewer x:Name="FbScroll" VerticalScrollBarVisibility="Hidden" Focusable="False">
+                    <StackPanel x:Name="FbRows"/>
+                </ScrollViewer>
+            </DockPanel>
         </Grid>
 
         <!-- Hint line (controller buttons) -->

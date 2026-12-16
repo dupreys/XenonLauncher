@@ -244,6 +244,12 @@
                                                    Foreground="{DynamicResource DAccent}" Visibility="{Binding FavoriteVisibility}"/>
                                         <TextBlock Text="&#xE777;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="8,2,0,0" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource DAccent}" ToolTip="{Binding PendingText}" Visibility="{Binding UpdateVisibility}"/>
+                                        <Border Margin="10,0,0,0" Padding="7,1" CornerRadius="9" Background="#336FDC8C" VerticalAlignment="Center" Visibility="{Binding OpenVisibility}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#x25CF;" FontSize="9" Foreground="#6FDC8C" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding OpenText}" FontSize="11" Margin="5,0,0,0" Foreground="#6FDC8C" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
                                     </StackPanel>
                                     <TextBlock Grid.Column="2" Text="{Binding SourceLabel}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center" Margin="8,0"/>
                                     <TextBlock Grid.Column="3" Text="{Binding TimeText}" Foreground="{DynamicResource DTextSoft}" VerticalAlignment="Center" Margin="8,0"/>
@@ -263,7 +269,7 @@
                                Foreground="{DynamicResource DAccent}" Visibility="{Binding FavoriteVisibility}"/>
                     <TextBlock Text="&#xE777;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="8,2,0,0" VerticalAlignment="Center"
                                Foreground="{DynamicResource DAccent}" ToolTip="{Binding PendingText}" Visibility="{Binding UpdateVisibility}"/>
-                    <TextBlock Text="&#x25CF;" FontSize="10" Margin="8,2,0,0" VerticalAlignment="Center" Foreground="#6FDC8C" Visibility="{Binding OpenVisibility}"/>
+                    <TextBlock Text="&#x25CF;" FontSize="12" Margin="8,2,0,0" VerticalAlignment="Center" Foreground="#6FDC8C" ToolTip="{Binding OpenText}" Visibility="{Binding OpenVisibility}"/>
                 </StackPanel>
             </Grid>
         </DataTemplate>

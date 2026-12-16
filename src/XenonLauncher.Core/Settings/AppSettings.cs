@@ -92,6 +92,9 @@ public sealed class AppSettings
     /// <summary>Select + Start held while a game is open shows the launcher's menu over it.</summary>
     public bool InGameMenu { get; set; } = true;
 
+    /// <summary>Diagnostic mode: writes diagnostico.log with slow frames, interface stalls and garbage collector pauses.</summary>
+    public bool Diagnostics { get; set; }
+
     /// <summary>Layout of the desktop mode's library: "Details" (list + details pane), "Hero" (big panel + grid of covers) or "Steam" (narrow list + wide details).</summary>
     public string DesktopStyle { get; set; } = "Details";
 
@@ -221,6 +224,16 @@ public sealed class AppSettings
     /// <summary>Games the user added by hand (an .exe outside Steam and Epic).</summary>
     public List<ManualGame> ManualGames { get; set; } = new();
 
+    /// <summary>The emulators the user registered, and the ROM folder of each platform (one platform per folder).</summary>
+    public List<XenonLauncher.Core.Emulation.EmulatorEntry> Emulators { get; set; } = new();
+    public List<XenonLauncher.Core.Emulation.RomFolder> RomFolders { get; set; } = new();
+
+    /// <summary>ES-DE: for each system (its name) the label of the command chosen to open its games; an empty text turns the system off. Absent: the first one that can run.</summary>
+    /// <summary>Emulated games: description, release date, developer, genres and pictures from the LaunchBox Games Database (one download of about 100 MB, once).</summary>
+    public bool LaunchBoxMetadata { get; set; } = true;
+
+    public Dictionary<string, string> EsdeChoices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The Epic sign-in (access and refresh tokens as JSON), stored encrypted like the API keys. Never the password.</summary>
     public string? EpicTokens { get; set; }
 
@@ -319,6 +332,14 @@ public sealed class AppSettings
         ManualGames = (ManualGames ?? new())
             .Where(g => g is not null && !string.IsNullOrWhiteSpace(g.Id) && !string.IsNullOrWhiteSpace(g.ExePath))
             .GroupBy(g => g.Id, StringComparer.Ordinal).Select(g => g.First()).ToList();
+        Emulators = (Emulators ?? new())
+            .Where(e => e is not null && !string.IsNullOrWhiteSpace(e.Id) && !string.IsNullOrWhiteSpace(e.ExePath))
+            .GroupBy(e => e.Id, StringComparer.Ordinal).Select(g => g.First()).ToList();
+        foreach (var e in Emulators) { e.Kind = string.IsNullOrWhiteSpace(e.Kind) ? "RetroArch" : e.Kind; e.Name = string.IsNullOrWhiteSpace(e.Name) ? "RetroArch" : e.Name.Trim(); }
+        EsdeChoices = EsdeChoices is null ? new(StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(EsdeChoices, StringComparer.OrdinalIgnoreCase);
+        RomFolders = (RomFolders ?? new())
+            .Where(f => f is not null && !string.IsNullOrWhiteSpace(f.Id) && !string.IsNullOrWhiteSpace(f.Folder) && XenonLauncher.Core.Emulation.Platforms.Find(f.Platform) is not null)
+            .GroupBy(f => f.Platform, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList(); // one folder per platform
         ManualApps = (ManualApps ?? new())
             .Where(a => a is not null && (!string.IsNullOrWhiteSpace(a.Path) || !string.IsNullOrWhiteSpace(a.Url)))
             .GroupBy(a => a.Key, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();

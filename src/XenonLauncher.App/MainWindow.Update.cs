@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using XenonLauncher.Core;
 
 namespace XenonLauncher.App;
@@ -12,15 +12,17 @@ public partial class MainWindow
     {
         try
         {
-            if (AppUpdater.JustUpdated) await ShowReleaseNotesAsync(announce: true);
-            AppUpdater.MarkSeen();
+            var justUpdated = AppUpdater.JustUpdated;
+            AppUpdater.MarkSeen(); // the notes come once: marked before anything else can interrupt
+            if (await AppUpdater.AutoUpdateAsync(() => _runs.Values.Any(r => !r.IsApp), text => Say(text))) return; // installing: the launcher is closing
+            if (justUpdated) await ShowReleaseNotesAsync(announce: true);
             var info = await AppUpdater.CheckAsync(false);
             if (info is null || _updateNoted) return;
             _updateNoted = true;
-            if (App.Settings.AutoUpdate && UpdateInstaller.CanInstall(info) && await AppUpdater.DownloadAsync(null))
-                { _notes.Add("Atualização pronta", $"A versão {info.Version.ToString(3)} foi baixada. Abra Perfil > Configurações > Sistema > Atualização para instalar.", ""); UpdateBell(); }
+            if (AppUpdater.ReadyFile is not null)
+                { _notes.Add("Atualização pronta", $"A versão {info.Version.ToString(3)} foi baixada. Abra Perfil > Configurações > Sistema > Atualização para instalar.", ""); UpdateBell(); }
             else
-                { _notes.Add("Atualização disponível", $"A versão {info.Version.ToString(3)} saiu. Abra Perfil > Configurações > Sistema > Atualização.", ""); UpdateBell(); }
+                { _notes.Add("Atualização disponível", $"A versão {info.Version.ToString(3)} saiu. Abra Perfil > Configurações > Sistema > Atualização.", ""); UpdateBell(); }
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException) { }
     }
@@ -96,7 +98,7 @@ public partial class MainWindow
     private void BuildUpdateRows()
     {
         Toggle("Verificar atualizações", "Procura uma versão nova uma vez por dia ao abrir o XenonLauncher.", () => Cfg.CheckForUpdates, v => Cfg.CheckForUpdates = v);
-        Toggle("Baixar atualizações sozinho", "Quando houver versão nova, baixa o instalador em segundo plano. Você escolhe quando instalar.", () => Cfg.AutoUpdate, v => Cfg.AutoUpdate = v);
+        Toggle("Atualizar sozinho", "Ao abrir o XenonLauncher, se houver versão nova, ele baixa e instala na hora e reabre sozinho.", () => Cfg.AutoUpdate, v => Cfg.AutoUpdate = v);
         var state = AppUpdater.ReadyFile is not null ? "Pronta para instalar" : AppUpdater.Available is { } a ? "Versão " + a.Version.ToString(3) : "Em dia";
         AddRow("Atualização", AppUpdater.Available is null ? "Procurar uma versão nova agora." : "Baixa e instala a versão nova. O XenonLauncher fecha e reabre sozinho.",
                Text(AppTexts.T(state)), () => _ = UpdateNowAsync());

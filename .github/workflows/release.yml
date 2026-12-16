@@ -35,7 +35,7 @@ jobs:
       - name: Publicar o programa (autônomo, não precisa do .NET instalado)
         run: >
           dotnet publish src/XenonLauncher.App -c Release -r win-x64 --self-contained true
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true
           -p:Version=${{ steps.version.outputs.version }} -o out/app
 
       # Windows PowerShell 5.1 (e não o pwsh 7): os cmdlets de certificado (New-SelfSignedCertificate...) funcionam direto nele.

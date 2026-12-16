@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using XenonLauncher.Core;
@@ -114,7 +114,29 @@ internal static class AppUpdater
     }
 
     /// <summary>True once after an update: the version running is not the one the user saw last time.</summary>
-    public static bool JustUpdated => App.Settings.LastSeenVersion is { Length: > 0 } seen && seen != CurrentText;
+    /// <summary>The version running is newer than the last one the person saw (an older or different build never brings the notes back).</summary>
+    public static bool JustUpdated => App.Settings.LastSeenVersion is { Length: > 0 } seen && Version.TryParse(seen, out var last) && last < new Version(Math.Max(Current.Major, 0), Math.Max(Current.Minor, 0), Math.Max(Current.Build, 0));
+
+    /// <summary>Set once the start-up update was tried, so switching between the two modes does not try again.</summary>
+    public static bool StartupTried { get; private set; }
+
+    /// <summary>
+    /// At start-up with "Atualizar sozinho" on: looks for a newer release right now (no daily limit), downloads it and runs the installer, which closes
+    /// the launcher and opens the new version. Returns true when the installer was started (the launcher is closing). <paramref name="say"/> reports the steps.
+    /// </summary>
+    public static async Task<bool> AutoUpdateAsync(Func<bool> gameOpen, Action<string> say)
+    {
+        if (StartupTried || !App.Settings.AutoUpdate) return false;
+        StartupTried = true;
+        var info = await CheckAsync(true);
+        if (info is null || !UpdateInstaller.CanInstall(info) || gameOpen()) return false;
+        var last = -1;
+        say(string.Format(AppTexts.T("Baixando a versão {0}…"), info.Version.ToString(3)));
+        var progress = new Progress<double>(p => { var pct = (int)(p * 100); if (pct / 10 != last / 10) { last = pct; say(string.Format(AppTexts.T("Baixando a versão {0}…"), info.Version.ToString(3)) + $" {pct}%"); } });
+        if (!await DownloadAsync(progress)) { say(AppTexts.T("O download da atualização falhou. Tente de novo.")); return false; }
+        say(AppTexts.T("Instalando a atualização. O XenonLauncher vai reabrir sozinho."));
+        return RunInstaller();
+    }
 
     public static void MarkSeen()
     {

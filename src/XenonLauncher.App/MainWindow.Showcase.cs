@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -10,12 +10,18 @@ public partial class MainWindow
 {
     private DispatcherTimer? _heroFollowTimer;
     private GameCard? _heroPending;
+    private DateTime _lastHeroMove = DateTime.MinValue;
 
     /// <summary>The focus moved over a game of the Recentes row: after a short pause the showcase shows that game.</summary>
     private void FollowHeroFocus(GameCard card)
     {
         if (ReferenceEquals(card, _hero)) { _heroPending = null; return; }
         _heroPending = card;
+        // One tap after a pause: the game follows quickly (its small wallpaper is already in memory). Holding the direction: it waits until the
+        // movement stops, so no wallpaper is decoded for the games that only pass by.
+        var sinceLast = DateTime.UtcNow - _lastHeroMove;
+        _lastHeroMove = DateTime.UtcNow;
+        var wait = TimeSpan.FromMilliseconds(sinceLast.TotalMilliseconds > 500 ? 150 : 260);
         if (_heroFollowTimer is null)
         {
             _heroFollowTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
@@ -27,6 +33,7 @@ public partial class MainWindow
             };
         }
         _heroFollowTimer.Stop();
+        _heroFollowTimer.Interval = wait;
         _heroFollowTimer.Start();
     }
 

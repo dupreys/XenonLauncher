@@ -24,7 +24,7 @@ public static class SteamGridDbArt
     private static string Safe(string value) => string.Concat(value.Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_'));
 
     /// <summary>Games that get SteamGridDB art automatically.</summary>
-    public static bool Applies(Game game) => game.Source is "Epic" or "Manual" or "GOG";
+    public static bool Applies(Game game) => game.Source is "Epic" or "Manual" or "GOG" or "Emulator";
 
     // ---- Steam store screenshot (no key needed): for games that also exist on Steam ----
 

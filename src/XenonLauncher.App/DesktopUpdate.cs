@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using XenonLauncher.Core;
@@ -93,12 +93,14 @@ public partial class DesktopWindow
     {
         try
         {
-            if (AppUpdater.JustUpdated && await AppUpdater.NotesAsync() is { } notes) ReleaseNotesWindow.Show(this, notes);
-            AppUpdater.MarkSeen();
+            var justUpdated = AppUpdater.JustUpdated;
+            AppUpdater.MarkSeen(); // the notes come once: marked before the window opens
+            if (await AppUpdater.AutoUpdateAsync(() => _runs.Count > 0, text => StatusText.Text = text)) return; // installing: the launcher is closing
+            if (justUpdated && await AppUpdater.NotesAsync() is { } notes) ReleaseNotesWindow.Show(this, notes);
             var info = await AppUpdater.CheckAsync(false);
             if (info is null || _updateNoted) return;
             _updateNoted = true;
-            var ready = App.Settings.AutoUpdate && UpdateInstaller.CanInstall(info) && await AppUpdater.DownloadAsync(null);
+            var ready = AppUpdater.ReadyFile is not null;
             var ask = AppTexts.T(ready ? "A versão {0} foi baixada. Instalar agora? O XenonLauncher fecha e reabre sozinho." : "A versão {0} do XenonLauncher está disponível. Baixar e instalar agora?");
             if (MessageBox.Show(this, string.Format(ask, info.Version.ToString(3)), "XenonLauncher", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) { StatusText.Text = AppTexts.T("Atualização disponível") + " · " + AppTexts.T("Configurações > Atualização"); return; }
             StatusText.Text = AppTexts.T("Baixando a atualização…");

@@ -19,7 +19,7 @@ public partial class MainWindow : Window
     private static readonly string[] SortNames = { "Jogado pela última vez", "Alfabética", "Tamanho em disco" };
     private static readonly (string Source, string Label)[] Filters =
     {
-        ("", "Todas as lojas"), ("Steam", "Steam"), ("Epic", "Epic Games Store"), ("GOG", "GOG"), ("Manual", "Adicionados por mim"),
+        ("", "Todas as lojas"), ("Steam", "Steam"), ("Epic", "Epic Games Store"), ("GOG", "GOG"), ("Manual", "Adicionados por mim"), ("Emulator", "Emulados"),
     };
 
     private readonly LibraryService _library = new();
@@ -65,6 +65,8 @@ public partial class MainWindow : Window
         _pad.ButtonPressed += OnPad;
         _pad.GuideShortcut = Cfg.InGameMenuShortcut == "Guide";
         _pad.ComboHeld += OnInGameCombo;
+        DiagLog.SetContext(() => $"página {_page}, visual {Cfg.HomeLook}, jogo em foco {_focused?.Name ?? "-"}, jogos abertos {_runs.Count}, menu do jogo {(_igOverlay is not null || InGameOpen ? "aberto" : "fechado")}");
+        DiagLog.Apply(Cfg.Diagnostics);
     }
 
     /// <summary>When a card is scrolled into view, also bring the space around it, so the zoomed focus ring is not cut by the edge.</summary>
@@ -119,6 +121,9 @@ public partial class MainWindow : Window
         _ = InitPanelsAsync();
         StartDownloadWatch();
         _ = StartUpdateWatchAsync();
+        Action launchBoxChanged = () => Dispatcher.BeginInvoke(new Action(RefreshEmulatorGamesSoon)); // information or pictures of the emulated games arrived
+        XenonLauncher.Core.Emulation.LaunchBox.Changed += launchBoxChanged;
+        Closed += (_, _) => XenonLauncher.Core.Emulation.LaunchBox.Changed -= launchBoxChanged;
         GameUpdates.Changed += OnGameUpdatesChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerMode;
         InitRunWatch();
@@ -195,6 +200,7 @@ public partial class MainWindow : Window
             "Installed" => TabInstalled,
             "Apps" => TabApps,
             "Manual" => TabManual,
+            "Emulator" => TabEmu,
             "Search" => NavSearch,
             "Recent" => TabRecent,
             "Steam" => TabSteam,
@@ -336,6 +342,7 @@ public partial class MainWindow : Window
             ApplyHeroLook(HeroImage.Source, false);
             SyncHeroLayers();
         }
+        else if (e.PropertyName == nameof(GameCard.Name)) { HeroTitle.Text = card.Name; UpdateHeroLogo(card); } // renamed: the Home follows
         else if (e.PropertyName == nameof(GameCard.Logo)) UpdateHeroLogo(card);
         else if (e.PropertyName is nameof(GameCard.LastPlayedText) or nameof(GameCard.AchText)) UpdateHeroMeta(card);
     }
@@ -356,6 +363,7 @@ public partial class MainWindow : Window
 
     private void ApplyLibraryView()
     {
+        if (_tab != "Emulator") _emuFolder = null;
         if (_tab != "Search" && TabHidden(_tab)) _tab = "Installed";
         if (_page == "Library")
         {
@@ -370,7 +378,9 @@ public partial class MainWindow : Window
         TabGog.IsChecked = _tab == "GOG";
         TabApps.IsChecked = _tab == "Apps";
         TabManual.IsChecked = _tab == "Manual";
+        TabEmu.IsChecked = _tab == "Emulator";
         ApplyTabVisibility();
+        if (_tab == "Emulator" && !EmuTabVisible()) _tab = "Installed";
         if (_tab == "GOG" && !GogTabVisible()) _tab = "Installed";
         var recentView = _tab == "Recent";
         var appsView = _tab == "Apps";
@@ -378,8 +388,8 @@ public partial class MainWindow : Window
         SearchHost.Visibility = searchView ? Visibility.Visible : Visibility.Collapsed;
         AddGameButton.Visibility = _tab == "Manual" ? Visibility.Visible : Visibility.Collapsed;
         Toolbar.Visibility = Visibility.Visible;
-        FilterButton.Visibility = recentView || appsView || searchView || _tab == "Manual" || IsStoreTab(_tab) ? Visibility.Collapsed : Visibility.Visible;
-        SortButton.Visibility = recentView || appsView || searchView ? Visibility.Collapsed : Visibility.Visible;
+        FilterButton.Visibility = recentView || appsView || searchView || _tab == "Manual" || _tab == "Emulator" || IsStoreTab(_tab) ? Visibility.Collapsed : Visibility.Visible;
+        SortButton.Visibility = recentView || appsView || searchView || (_tab == "Emulator" && _emuFolder is null) ? Visibility.Collapsed : Visibility.Visible;
         LibraryGrid.Visibility = recentView || appsView ? Visibility.Collapsed : Visibility.Visible;
         RecentList.Visibility = recentView ? Visibility.Visible : Visibility.Collapsed;
         AppsPanel.Visibility = appsView ? Visibility.Visible : Visibility.Collapsed;
@@ -420,9 +430,25 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_tab == "Emulator" && _emuFolder is null)
+        {
+            // the consoles: one folder for each platform that has games
+            var folders = _all.Where(c => c.Game.Source == "Emulator").GroupBy(c => c.Game.Platform ?? "")
+                .OrderBy(g => g.First().Game.PlatformName, StringComparer.CurrentCultureIgnoreCase)
+                .Select(g => EmulatorFolderCard(g.Key, g.First().Game, g.Count())).ToList();
+            SetGrid(folders);
+            CountText.Text = folders.Count == 1 ? "1 plataforma" : $"{folders.Count} plataformas";
+            LibraryEmpty.Visibility = folders.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            LibraryEmptyArt.Data = (Geometry)FindResource("IcoPad");
+            LibraryEmpty.Text = "Nenhum jogo de emulador. Em Configurações > Emuladores, cadastre o RetroArch e a pasta de ROMs de cada plataforma.";
+            return;
+        }
+
         IEnumerable<GameCard> items = _all;
         if (_tab == "Favorites") items = items.Where(c => c.IsFavorite);
+        if (_tab == "Installed") items = items.Where(c => c.Game.Source is "Steam" or "Epic" or "GOG"); // the emulated and the added games have their own tabs
         if (_tab == "Manual") items = items.Where(c => c.Game.Source == "Manual");
+        if (_tab == "Emulator") items = items.Where(c => c.Game.Source == "Emulator" && c.Game.Platform == _emuFolder);
         if (IsStoreTab(_tab))
         {
             // The store's tab: the games installed from it first (in the chosen order), then the ones the account owns but are not installed.
@@ -440,7 +466,7 @@ public partial class MainWindow : Window
         CountText.Text = Count(shown.Count);
         LibraryEmpty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         LibraryEmptyArt.Data = (Geometry)FindResource(IsStoreTab(_tab) ? "IcoDownload" : _tab == "Favorites" ? "IcoHeart" : "IcoPad");
-        LibraryEmpty.Text = IsStoreTab(_tab) ? NotInstalledEmptyText(_tab) : _tab == "Favorites" ? "Nenhum favorito ainda. Aperte X sobre um jogo para favoritar." : _tab == "Manual" ? "Nenhum jogo adicionado. Use o botão \"Adicionar jogo\" acima para escolher o .exe de um jogo." : "Nenhum jogo aqui.";
+        LibraryEmpty.Text = IsStoreTab(_tab) ? NotInstalledEmptyText(_tab) : _tab == "Favorites" ? "Nenhum favorito ainda. Aperte X sobre um jogo para favoritar." : _tab == "Manual" ? "Nenhum jogo adicionado. Use o botão \"Adicionar jogo\" acima para escolher o .exe de um jogo." : _tab == "Emulator" ? "Nenhum jogo de emulador. Em Configurações > Emuladores, cadastre o RetroArch e a pasta de ROMs de cada plataforma." : "Nenhum jogo aqui.";
     }
 
     // The grid shows the games in chunks: building hundreds of tiles at once made the tabs slow and the controller laggy.
@@ -451,10 +477,11 @@ public partial class MainWindow : Window
 
     private void SetGrid(List<GameCard> shown)
     {
-        var sig = _tab + "|" + string.Join(",", shown.Select(c => c.Key));
+        var tabKey = _tab == "Emulator" ? "Emulator:" + _emuFolder : _tab; // the consoles and the games inside one are different lists
+        var sig = tabKey + "|" + string.Join(",", shown.Select(c => c.Key));
         if (LibraryGrid.ItemsSource is null) LibraryGrid.ItemsSource = _gridItems;
         if (sig == _gridSig) return; // nothing changed: keep the tiles (and the focus) as they are
-        var sameTab = _gridSig.StartsWith(_tab + "|", StringComparison.Ordinal);
+        var sameTab = _gridSig.StartsWith(tabKey + "|", StringComparison.Ordinal);
         _gridSig = sig;
 
         // A refresh in the background must not throw the focus away: remember the focused game and give it back.
@@ -623,6 +650,7 @@ public partial class MainWindow : Window
     private void OnRowClick(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: GameCard card }) return;
+        if (card.Game.Source == "EmulatorFolder") { OpenEmulatorFolder(card.Game.Platform ?? ""); return; }
         if (_runs.TryGetValue(card.Key, out var run) && (run.IsApp || run.Suspended)) { ActivateRun(run); return; }
         OpenDetails(card);
     }
@@ -685,6 +713,7 @@ public partial class MainWindow : Window
     {
         if (SplashActive) { EndSplash(); e.Handled = true; return; }
         if (TrailerOpen) { if (e.Key is Key.Escape or Key.Back) CloseTrailer(); else if (e.Key is Key.Space or Key.Enter) TogglePauseTrailer(); else if (e.Key is Key.Left) SeekTrailer(-10); else if (e.Key is Key.Right) SeekTrailer(10); e.Handled = true; return; }
+        if (FileBrowserOpen) { if (e.Key is Key.Escape or Key.Back) FileBrowserUp(); else if (e.Key is Key.Enter or Key.Space) return; else if (e.Key is Key.Up) FileBrowserMove(-1); else if (e.Key is Key.Down) FileBrowserMove(+1); else if (e.Key is Key.PageUp) FileBrowserMove(-8); else if (e.Key is Key.PageDown) FileBrowserMove(+8); e.Handled = true; return; }
         if (NotesOpen) { if (e.Key is Key.Escape or Key.Back or Key.Enter) CloseReleaseNotes(); else if (e.Key is Key.Up) NotesScroll.ScrollToVerticalOffset(NotesScroll.VerticalOffset - 120); else if (e.Key is Key.Down) NotesScroll.ScrollToVerticalOffset(NotesScroll.VerticalOffset + 120); e.Handled = true; return; }
         if (InGameOpen) { if (e.Key is Key.Escape or Key.Back) CloseInGameMenu(resume: true); else if (e.Key is Key.Enter or Key.Space or Key.Up or Key.Down or Key.Tab) return; e.Handled = true; return; }
         if (DisplayOpen) { if (e.Key is Key.Escape or Key.Back) RevertDisplay(); else if (e.Key is Key.Enter or Key.Space or Key.Left or Key.Right or Key.Tab) return; e.Handled = true; return; }
@@ -710,6 +739,7 @@ public partial class MainWindow : Window
     private void GoBack()
     {
         if (TrailerOpen) { CloseTrailer(); return; }
+        if (FileBrowserOpen) { FileBrowserUp(); return; }
         if (NotesOpen) { CloseReleaseNotes(); return; }
         if (InGameOpen) { CloseInGameMenu(resume: true); return; }
         if (DisplayOpen) { RevertDisplay(); return; }
@@ -722,12 +752,14 @@ public partial class MainWindow : Window
         {
             if (_langOpen) { _langOpen = false; Rebuild(0); return; }
             if (_hideOpen) { _hideOpen = false; Rebuild(0); return; }
+            if (_emuView is { } ev) { _emuView = ev.StartsWith("esde:", StringComparison.Ordinal) ? "emu:" + ev[5..] : ev.StartsWith("plat:", StringComparison.Ordinal) ? "plats" : null; Rebuild(0); return; }
             if (_modesOpen) { _modesOpen = false; Rebuild(0); return; }
             if (_storageDrive is not null) { _storageDrive = null; Rebuild(0); return; }
             CloseSettings();
             return;
         }
         if (_detail is not null) { CloseDetails(); return; }
+        if (_page == "Library" && _tab == "Emulator" && _emuFolder is not null) { CloseEmulatorFolder(); return; }
         if (AchBack()) return;
         if (_page is "Library" or "Store" or "Friends" or "Achievements") ShowPage("Home");
     }
@@ -759,6 +791,7 @@ public partial class MainWindow : Window
         var tabs = new List<string> { "Installed", "Recent", "Favorites", "Steam", "Epic" };
         if (GogTabVisible()) tabs.Add("GOG");
         tabs.Add("Manual");
+        if (EmuTabVisible()) tabs.Add("Emulator");
         tabs.Add("Apps");
         tabs.RemoveAll(t => t != "Installed" && TabHidden(t)); // the hidden tabs are skipped
         var from = _pendingTab ?? _tab;
@@ -798,6 +831,7 @@ public partial class MainWindow : Window
         TabGog.IsChecked = tab == "GOG";
         TabApps.IsChecked = tab == "Apps";
         TabManual.IsChecked = tab == "Manual";
+        TabEmu.IsChecked = tab == "Emulator";
     }
 
     /// <summary>The tab change rebuilds the page and can remove the element that had the focus (the controller then stopped responding): give the focus back.</summary>
@@ -853,6 +887,16 @@ public partial class MainWindow : Window
     {
         {
             if (TrailerOpen) { HandleTrailerButton(button); return; }
+            if (FileBrowserOpen)
+            {
+                if (button == GamepadButton.B) FileBrowserUp();
+                else if (button == GamepadButton.A) Press();
+                else if (button == GamepadButton.Up) FileBrowserMove(-1);
+                else if (button == GamepadButton.Down) FileBrowserMove(+1);
+                else if (button == GamepadButton.LeftShoulder) FileBrowserMove(-8);
+                else if (button == GamepadButton.RightShoulder) FileBrowserMove(+8);
+                return;
+            }
             if (NotesOpen) { HandleNotesButton(button); return; }
             if (InGameOpen)
             {

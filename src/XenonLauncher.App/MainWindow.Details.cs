@@ -27,7 +27,7 @@ public partial class MainWindow
         SettingsPage.IsEnabled = _panel is null;
     }
 
-    private static GameCard? FocusedCard() => (Keyboard.FocusedElement as FrameworkElement)?.DataContext as GameCard;
+    private static GameCard? FocusedCard() => (Keyboard.FocusedElement as FrameworkElement)?.DataContext is GameCard { Game.Source: not "EmulatorFolder" } card ? card : null; // a console folder is not a game
 
     /// <summary>Start (or P): opens the game that is highlighted without going through its page.</summary>
     private void PlayFocused()

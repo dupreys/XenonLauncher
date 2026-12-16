@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using XenonLauncher.Core.Manual;
 
@@ -7,7 +7,10 @@ namespace XenonLauncher.App;
 // The "Adicionados" tab: games outside the stores, added by choosing their .exe.
 public partial class MainWindow
 {
-    private void OnAddGameClick(object sender, RoutedEventArgs e)
+    private void OnAddGameClick(object sender, RoutedEventArgs e) => OpenFileBrowser();
+
+    /// <summary>The Windows file window: still there, as the first choice of the browser ("Procurar no Explorador de Arquivos...").</summary>
+    private void AddGameWithDialog()
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {

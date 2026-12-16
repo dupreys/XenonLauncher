@@ -40,6 +40,8 @@ public sealed class GameCard : INotifyPropertyChanged
         "Epic" => "Epic Games Store",
         "GOG" => "GOG",
         "Manual" => XenonLauncher.Core.AppTexts.T("Adicionado por mim"),
+        "Emulator" => Game.PlatformName ?? "Emulador",
+        "EmulatorFolder" => Game.EmulatorName ?? "", // a console folder: how many games it holds
         var other => other,
     };
 
@@ -69,15 +71,16 @@ public sealed class GameCard : INotifyPropertyChanged
 
     private static readonly Brush SteamBadge = Frozen(Color.FromArgb(0xE6, 0x1B, 0x28, 0x38));
     private static readonly Brush EpicBadge = Frozen(Color.FromArgb(0xE6, 0x31, 0x31, 0x31));
+    private static readonly Brush EmuBadge = Frozen(Color.FromArgb(0xE6, 0x2B, 0x3A, 0x55));
     private static readonly Brush GogBadge = Frozen(Color.FromArgb(0xE6, 0x86, 0x32, 0x8A));
 
     private static Brush Frozen(Color color) { var brush = new SolidColorBrush(color); brush.Freeze(); return brush; }
 
-    public string BadgeText => Game.Source switch { "Steam" => "STEAM", "Epic" => "EPIC", "GOG" => "GOG", _ => "" };
+    public string BadgeText => Game.Source switch { "Steam" => "STEAM", "Epic" => "EPIC", "GOG" => "GOG", "Emulator" => Game.PlatformShort ?? "", _ => "" };
 
     public Visibility BadgeVisibility => BadgeText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    public Brush BadgeBrush => Game.Source switch { "Steam" => SteamBadge, "Epic" => EpicBadge, "GOG" => GogBadge, _ => Brushes.Transparent };
+    public Brush BadgeBrush => Game.Source switch { "Steam" => SteamBadge, "Epic" => EpicBadge, "GOG" => GogBadge, "Emulator" => EmuBadge, _ => Brushes.Transparent };
 
     /// <summary>Games not installed here are dimmed with an overlay (an element opacity under 1 would make every tile draw off screen).</summary>
     public Visibility DimVisibility => Game.NotInstalled ? Visibility.Visible : Visibility.Collapsed;
@@ -263,7 +266,13 @@ public sealed class GameCard : INotifyPropertyChanged
         var logoChanged = other.LogoPath != Game.LogoPath;
         // A refresh that started before the game was launched must not bring the old "last played" back.
         if (Game.LastPlayed is { } mine && (other.LastPlayed is not { } theirs || theirs < mine)) other = other with { LastPlayed = mine };
+        var nameChanged = other.Name != Game.Name;
         Game = other;
+        if (nameChanged) // renamed (Options > Edit information): every place that shows the name follows, not only the open page
+        {
+            _placeholder = null;
+            Raise(nameof(Name)); Raise(nameof(Initial)); Raise(nameof(PlaceholderBrush));
+        }
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastPlayed)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TileOpacity)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DimVisibility)));

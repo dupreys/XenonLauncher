@@ -191,14 +191,16 @@ public partial class MainWindow
         _section = tag;
         _langOpen = false;
         _hideOpen = false;
+        _emuView = null;
         _modesOpen = false;
         _storageDrive = null;
         SecGeneral.IsChecked = tag == "General";
         SecLook.IsChecked = tag == "Look";
         SecGames.IsChecked = tag == "Games";
+        SecEmu.IsChecked = tag == "Emulators";
         SecIntegrations.IsChecked = tag == "Integrations";
         SecSystem.IsChecked = tag == "System";
-        SetTitle.Text = tag switch { "General" => "Geral", "Look" => "Aparência", "Games" => "Jogos", "Integrations" => "Contas", _ => "Sistema" };
+        SetTitle.Text = tag switch { "General" => "Geral", "Look" => "Aparência", "Games" => "Jogos", "Emulators" => "Emuladores", "Integrations" => "Contas", _ => "Sistema" };
         SetScroll.ScrollToTop();
         BuildRows();
     }
@@ -226,6 +228,7 @@ public partial class MainWindow
             case "General": BuildGeneral(); break;
             case "Look": BuildLook(); break;
             case "Games": BuildGames(); break;
+            case "Emulators": BuildEmulators(); break;
             case "Integrations": BuildIntegrations(); break;
             default: BuildSystem(); break;
         }
@@ -330,6 +333,7 @@ public partial class MainWindow
             ? "O XenonLauncher foi aberto como tela inicial da Experiência de Tela Cheia do Xbox."
             : "Para usar como tela inicial do console: instale com a opção Modo Xbox e escolha XenonLauncher (Modo Xbox) em Configurações do Windows > Jogos > Experiência de tela cheia.",
             Text(XboxMode.Active ? "Ativo" : "Desligado"), null);
+        Toggle("Modo de diagnóstico", "Grava o arquivo diagnostico.log na pasta de dados com os momentos em que o launcher travou ou ficou lento (quadros demorados, pausas do coletor de memória e uso de memória). Serve para achar a causa de travadinhas; envie o arquivo se pedirem. Pode deixar desligado.", () => Cfg.Diagnostics, v => { Cfg.Diagnostics = v; DiagLog.Apply(v); });
         BuildUpdateRows();
         var version = typeof(App).Assembly.GetName().Version;
         AddRow("Versão", "XenonLauncher", Text(version is null ? "" : $"{version.Major}.{version.Minor}.{version.Build}"), null);
@@ -403,7 +407,7 @@ public partial class MainWindow
     }
 
     private static readonly (string Key, string Name)[] MenuPages = { ("Search", "Pesquisar"), ("Store", "Loja"), ("Friends", "Amigos"), ("Achievements", "Conquistas") };
-    private static readonly (string Key, string Name)[] LibraryTabs = { ("Recent", "Recentes"), ("Favorites", "Favoritos"), ("Steam", "Steam"), ("Epic", "Epic"), ("GOG", "GOG"), ("Manual", "Manual"), ("Apps", "Apps") };
+    private static readonly (string Key, string Name)[] LibraryTabs = { ("Recent", "Recentes"), ("Favorites", "Favoritos"), ("Steam", "Steam"), ("Epic", "Epic"), ("GOG", "GOG"), ("Manual", "Manual"), ("Emulator", "Emulados"), ("Apps", "Apps") };
 
     private bool PageHidden(string key) => Cfg.HiddenPages.Contains(key);
 
@@ -445,6 +449,7 @@ public partial class MainWindow
         TabEpic.Visibility = TabHidden("Epic") ? Visibility.Collapsed : Visibility.Visible;
         TabGog.Visibility = GogTabVisible() && !TabHidden("GOG") ? Visibility.Visible : Visibility.Collapsed;
         TabManual.Visibility = TabHidden("Manual") ? Visibility.Collapsed : Visibility.Visible;
+        TabEmu.Visibility = EmuTabVisible() && !TabHidden("Emulator") ? Visibility.Visible : Visibility.Collapsed;
         TabApps.Visibility = TabHidden("Apps") ? Visibility.Collapsed : Visibility.Visible;
     }
 
