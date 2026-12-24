@@ -42,7 +42,7 @@ internal sealed class LibraryService
             new EpicProvider(),
             new GogProvider(() => GogProvider.ReadRegistry().Concat(App.Settings.GogInstalls.Select(g => g.ToEntry())).ToList()),
             new ManualProvider(() => App.Settings.ManualGames),
-            new XenonLauncher.Core.Emulation.EmulatorProvider(() => App.Settings.Emulators, () => App.Settings.RomFolders, () => App.Settings.EsdeChoices, () => App.Settings.LaunchBoxMetadata),
+            new XenonLauncher.Core.Emulation.EmulatorProvider(() => App.Settings.Emulators, () => App.Settings.RomFolders, () => App.Settings.EsdeChoices, () => App.Settings.LaunchBoxMetadata, () => App.Settings.GameEmulators),
         };
     }
 
@@ -349,7 +349,7 @@ internal sealed class LibraryService
                 return string.Join("  ·  ", ArtOrder.Where(_stores.ContainsKey).Select(s => $"{StoreName(s)} {_stores[s].Done}/{_stores[s].Total}"));
         }
 
-        private static string StoreName(string s) => s == "Manual" ? "Adicionados" : s == "Emulator" ? "Emulados" : s;
+        private static string StoreName(string s) => s == "Manual" ? "Adicionados" : s == "Emulator" ? "Emuladores" : s;
     }
 
     /// <summary>Stores in the order their pictures are downloaded.</summary>
@@ -358,6 +358,41 @@ internal sealed class LibraryService
     public ArtProgress Art { get; } = new();
     private readonly HashSet<string> _artDone = new();
     private readonly object _triedLock = new();
+
+    // Pictures that were looked for and not found are not asked for again at every start (the log showed the same games every time), only after a week.
+    private static readonly string MissFile = Path.Combine(XenonLauncher.Core.Settings.SettingsStore.DefaultDirectory, "cache", "art-miss.json");
+    private static Dictionary<string, DateTime>? _miss;
+    private static readonly object MissLock = new();
+
+    private static bool RecentMiss(string key)
+    {
+        lock (MissLock)
+        {
+            if (_miss is null)
+            {
+                try { _miss = File.Exists(MissFile) ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, DateTime>>(File.ReadAllText(MissFile)) : null; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+                _miss ??= new();
+            }
+            return _miss.TryGetValue(key, out var at) && DateTime.UtcNow - at < TimeSpan.FromDays(7);
+        }
+    }
+
+    private static void NoteMiss(string key)
+    {
+        lock (MissLock)
+        {
+            if (!RecentMissUnlocked(key)) _miss![key] = DateTime.UtcNow;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(MissFile)!);
+                File.WriteAllText(MissFile, System.Text.Json.JsonSerializer.Serialize(_miss));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private static bool RecentMissUnlocked(string key) => _miss is not null && _miss.TryGetValue(key, out var at) && DateTime.UtcNow - at < TimeSpan.FromDays(7);
 
     private bool TryOnce(string key)
     {
@@ -436,6 +471,7 @@ internal sealed class LibraryService
                 }
             }
             finally { Art.Finish(); }
+            if (fetched) ArtSlimmer.RunSoon(ArtCacheDir, 20000);
             return fetched;
         }
         finally { _artRun.Release(); }
@@ -474,10 +510,11 @@ internal sealed class LibraryService
             else lock (_triedLock) { if (SteamGridDbArt.NeedsLogo(ArtCacheDir, game)) _tried.Remove(key + "#gridlogo"); }
         }
         // Galeria: the 600x900 cover (SteamGridDB first, then Steam's own).
-        if (NeedsPortrait(game) && TryOnce(key + "#portrait"))
+        if (NeedsPortrait(game) && !RecentMiss(key + "#portrait" + (App.Settings.SteamGridDbApiKey is { Length: > 0 } ? "k" : "")) && TryOnce(key + "#portrait"))
         {
             var hasKey = App.Settings.SteamGridDbApiKey is { Length: > 0 };
             string? got = null;
+            var networkFailed = false;
             if (hasKey) got = await SteamGridDbArt.DownloadPortraitAsync(Http, App.Settings.SteamGridDbApiKey!, ArtCacheDir, game);
             var via = "SteamGridDB";
             if (got is null && SteamGridDbArt.Applies(game))
@@ -485,9 +522,11 @@ internal sealed class LibraryService
                 var attempt = new ArtAttempt();
                 got = await SteamGridDbArt.DownloadSteamCoverAsync(Http, ArtCacheDir, game, default, attempt);
                 via = "Steam";
+                networkFailed = attempt.NetworkFailed;
                 if (attempt.NetworkFailed) lock (_triedLock) _tried.Remove(key + "#portrait");
             }
             if (got is not null) fetched = true;
+            else if (!networkFailed) NoteMiss(key + "#portrait" + (hasKey ? "k" : "")); // not found: not asked again at every start, only after a week
             XboxMode.Note($"Galeria, capa 600x900 de \"{game.Name}\" ({game.Source}): " + (got is null ? $"não achei (chave do SteamGridDB: {(hasKey ? "sim" : "não")})." : $"baixada de {via}."));
         }
         if (!SteamGridDbArt.Applies(game)) return fetched;

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
@@ -23,7 +23,7 @@ public partial class DesktopWindow
 
     // ---- Switching between the game list and the pages --------------------------------------------------------------------
 
-    private static bool IsPage(string key) => key is "Store" or "Friends" or "Achievements" or "Downloads" or "Stats";
+    private static bool IsPage(string key) => key is "Store" or "Friends" or "Achievements" or "Downloads" or "Stats" or "Media";
 
     private void ShowGames()
     {
@@ -49,7 +49,8 @@ public partial class DesktopWindow
         var store = _nav == "Store";
         var downloads = _nav == "Downloads";
         var stats = _nav == "Stats";
-        PageTitle.Text = store ? "Loja da Steam" : ach ? "Conquistas" : downloads ? "Downloads" : stats ? "Estatísticas" : "Amigos";
+        var media = _nav == "Media";
+        PageTitle.Text = store ? "Loja da Steam" : ach ? "Conquistas" : downloads ? "Downloads" : stats ? "Estatísticas" : media ? "Mídias" : "Amigos";
         StoreTabs.Visibility = store ? Visibility.Visible : Visibility.Collapsed;
         AchPage.Visibility = ach ? Visibility.Visible : Visibility.Collapsed;
         PageScroll.Visibility = ach ? Visibility.Collapsed : Visibility.Visible;
@@ -57,6 +58,7 @@ public partial class DesktopWindow
         Motion.Enter(PageContent, 10, 180, fade: false);
         if (downloads) { ShowDownloadsPage(); return; }
         if (stats) { ShowStatsPage(); return; }
+        if (media) { ShowMediaPage(); return; }
         _ = store ? ShowStoreAsync() : ShowFriendsAsync();
     }
 

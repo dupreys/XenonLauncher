@@ -24,6 +24,21 @@ internal static class Motion
         catch { /* an animation must never break the screen */ }
     }
 
+    /// <summary>The page comes in from the side (<paramref name="fromX"/> pixels away) with an ease-out, a plain transform, no cached bitmap and no fade: both were heavy on a full-screen page.</summary>
+    public static void Slide(UIElement element, double fromX, int milliseconds = 300)
+    {
+        try
+        {
+            element.BeginAnimation(UIElement.OpacityProperty, null);
+            if (element.RenderTransform is not TranslateTransform move || move.IsFrozen)
+                element.RenderTransform = move = new TranslateTransform();
+            move.BeginAnimation(TranslateTransform.YProperty, null);
+            var slide = new DoubleAnimation(fromX, 0, TimeSpan.FromMilliseconds(milliseconds)) { EasingFunction = Ease };
+            move.BeginAnimation(TranslateTransform.XProperty, slide);
+        }
+        catch { /* an animation must never break the screen */ }
+    }
+
     /// <summary>Plain fade-in (dim behind a panel).</summary>
     public static void Fade(UIElement element, int milliseconds = 200)
     {

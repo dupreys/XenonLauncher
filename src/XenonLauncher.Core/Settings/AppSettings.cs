@@ -112,6 +112,8 @@ public sealed class AppSettings
 
     /// <summary>Look of the full-screen Home: "Classic" (big title over the art), "Shelf" (Estante: tabs on top, the game in focus and a shelf of tall covers) or "Console" (tabs on top, shelf of games and cards below).</summary>
     public string HomeLook { get; set; } = "Classic";
+    /// <summary>Navigation effects: the focus ring glides from cover to cover and the pages slide in from the side they come from.</summary>
+    public bool NavEffects { get; set; } = true;
 
     /// <summary>Games ("Source:Id") that are never frozen: they are only muted while the launcher is in front.</summary>
     public List<string> NoSuspend { get; set; } = new();
@@ -128,6 +130,7 @@ public sealed class AppSettings
 
     /// <summary>A pop-up over the game when an achievement of a Steam or Epic game is unlocked, and where it appears (bottom, top, bottom-right, top-right...).</summary>
     public bool AchievementPopups { get; set; } = true;
+
     public string AchievementPopupPos { get; set; } = "bottom";
 
     /// <summary>Minutes without input before the PC sleeps by itself (0 = off), on battery and plugged in.</summary>
@@ -194,6 +197,9 @@ public sealed class AppSettings
     /// <summary>Per-game name/cover/background chosen by the user, keyed by "Source:Id".</summary>
     public Dictionary<string, GameOverride> GameOverrides { get; set; } = new();
 
+    /// <summary>The emulator (and RetroArch core) chosen for one emulated game: game id -> "emulatorId|core". Without an entry the platform's choice is used.</summary>
+    public Dictionary<string, string> GameEmulators { get; set; } = new();
+
     /// <summary>Launch options per game ("Source:Id" -> extra arguments), added when the game starts.</summary>
     public Dictionary<string, string> LaunchOptions { get; set; } = new();
 
@@ -228,10 +234,17 @@ public sealed class AppSettings
     public List<XenonLauncher.Core.Emulation.EmulatorEntry> Emulators { get; set; } = new();
     public List<XenonLauncher.Core.Emulation.RomFolder> RomFolders { get; set; } = new();
 
-    /// <summary>ES-DE: for each system (its name) the label of the command chosen to open its games; an empty text turns the system off. Absent: the first one that can run.</summary>
     /// <summary>Emulated games: description, release date, developer, genres and pictures from the LaunchBox Games Database (one download of about 100 MB, once).</summary>
     public bool LaunchBoxMetadata { get; set; } = true;
 
+    /// <summary>retroachievements.org: the user name and the Web API key (Settings > Keys on the site) to read the achievements of the emulated games.</summary>
+    public string? RetroAchievementsUser { get; set; }
+    public string? RetroAchievementsKey { get; set; }
+    /// <summary>The login token that retroachievements.org gave for the emulators (never the password) and the user it belongs to.</summary>
+    public string? RetroAchievementsToken { get; set; }
+    public string? RetroAchievementsTokenUser { get; set; }
+
+    /// <summary>ES-DE: for each system (its name) the label of the command chosen to open its games; an empty text turns the system off. Absent: the first one that can run.</summary>
     public Dictionary<string, string> EsdeChoices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The Epic sign-in (access and refresh tokens as JSON), stored encrypted like the API keys. Never the password.</summary>
@@ -292,6 +305,9 @@ public sealed class AppSettings
         if (CardShape is not ("Poster" or "Square")) CardShape = "Poster";
         if (PerformanceMode is not ("Auto" or "Quality" or "Performance")) PerformanceMode = "Auto";
         SteamWebApiKey = string.IsNullOrWhiteSpace(SteamWebApiKey) ? null : SteamWebApiKey.Trim();
+        RetroAchievementsUser = string.IsNullOrWhiteSpace(RetroAchievementsUser) ? null : RetroAchievementsUser.Trim();
+        RetroAchievementsKey = string.IsNullOrWhiteSpace(RetroAchievementsKey) ? null : RetroAchievementsKey.Trim();
+        if (string.IsNullOrWhiteSpace(RetroAchievementsToken)) { RetroAchievementsToken = null; RetroAchievementsTokenUser = null; }
         SteamGridDbApiKey = string.IsNullOrWhiteSpace(SteamGridDbApiKey) ? null : SteamGridDbApiKey.Trim();
         if (LibrarySort is not ("Recent" or "Name" or "Size")) LibrarySort = "Recent";
         UiScale = Math.Clamp((int)Math.Round(UiScale / 10.0) * 10, 100, 200);
@@ -312,6 +328,7 @@ public sealed class AppSettings
         if (HomeLook is not ("Classic" or "Shelf" or "Console" or "Carousel")) HomeLook = "Classic";
         NoSuspend = (NoSuspend ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct(StringComparer.Ordinal).ToList();
         LaunchOptions = (LaunchOptions ?? new()).Where(p => !string.IsNullOrWhiteSpace(p.Key) && !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => new string(p.Value.Where(c => !char.IsControl(c)).ToArray()).Trim(), StringComparer.Ordinal);
+        GameEmulators = (GameEmulators ?? new()).Where(p => !string.IsNullOrWhiteSpace(p.Key) && !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         PlayRecords ??= new();
         HiddenGames = (HiddenGames ?? new()).Where(p => !string.IsNullOrWhiteSpace(p.Key)).ToDictionary(p => p.Key, p => p.Value ?? p.Key, StringComparer.Ordinal);
         Language = Language is "en" or "pt-BR" or "es" ? Language : null;

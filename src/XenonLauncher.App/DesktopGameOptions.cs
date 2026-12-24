@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using XenonLauncher.Core;
+using XenonLauncher.Core.Emulation;
 using XenonLauncher.Core.Settings;
 
 namespace XenonLauncher.App;
@@ -80,6 +81,55 @@ public partial class DesktopWindow
         Grid.SetColumn(saveLaunch, 1);
         launchRow.Children.Add(launchBox); launchRow.Children.Add(saveLaunch);
         head.Children.Add(launchRow);
+
+        // Emulator of this game (emulated games only)
+        if (GameEmulatorChoice.Applies(card.Game))
+        {
+            var emuRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+            var emuBtn = Btn(AppTexts.T("Emulador") + ": " + AppTexts.T(GameEmulatorChoice.CurrentLabel(card.Game)));
+            emuBtn.Margin = new Thickness(0, 0, 10, 0);
+            emuBtn.Click += (_, _) =>
+            {
+                var label = GameEmulatorChoice.Next(card.Game);
+                emuBtn.Content = AppTexts.T("Emulador") + ": " + AppTexts.T(label);
+                _ = RefreshAsync();
+            };
+            emuRow.Children.Add(emuBtn);
+            emuRow.Children.Add(Soft("Clique para trocar. Automático segue a escolha da plataforma.", 12, new Thickness(0, 7, 0, 0)));
+            head.Children.Add(emuRow);
+        }
+
+        // Widescreen / 60 FPS of this game (PS2 in PCSX2)
+        if (Ps2GameChoice.Info(card.Game) is { Any: true } ps2)
+        {
+            var ps2Row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+            foreach (var wide in new[] { true, false })
+            {
+                var isWide = wide;
+                var b = Btn(Ps2GameChoice.Label(ps2, isWide));
+                b.Margin = new Thickness(0, 0, 10, 0);
+                b.Click += (_, _) => { b.Content = Ps2GameChoice.Toggle(ps2, isWide); };
+                ps2Row.Children.Add(b);
+            }
+            ps2Row.Children.Add(Soft("Patches do PCSX2 para este jogo. Valem na próxima vez que ele abrir.", 12, new Thickness(0, 7, 0, 0)));
+            head.Children.Add(ps2Row);
+        }
+
+        // Other per-game improvements (DuckStation patches, PPSSPP resolution)
+        if (card.Game.Source == "Emulator")
+            foreach (var tweak in GameTweaks.For(card.Game.Platform, card.Game.RomPath, card.Game.ExecutablePath).Take(8))
+            {
+                var t = tweak;
+                var b = Btn(AppTexts.T(t.Title) + ": " + AppTexts.T(t.Value()));
+                b.Margin = new Thickness(0, 14, 0, 0);
+                b.HorizontalAlignment = HorizontalAlignment.Left;
+                b.Click += (_, _) =>
+                {
+                    if (!t.Step()) { b.Content = AppTexts.T("Feche o emulador antes de mudar isso."); return; }
+                    b.Content = AppTexts.T(t.Title) + ": " + AppTexts.T(t.Value());
+                };
+                head.Children.Add(b);
+            }
 
         // Name
         var nameRow = new Grid { Margin = new Thickness(0, 14, 0, 0) };

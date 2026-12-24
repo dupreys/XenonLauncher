@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 
 namespace XenonLauncher.App;
 
@@ -19,6 +19,7 @@ public partial class MainWindow
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Say("Não consegui abrir a Steam."); return; }
             Say("Abrindo a conversa…");
+            XboxMode.Note($"Chat: abrindo a conversa com {friendName}; janelas da Steam antes: {ChatWindows.Describe(before)}");
 
             // the Steam client may need a few seconds (or to start) before the window exists
             var chat = IntPtr.Zero;
@@ -26,8 +27,21 @@ public partial class MainWindow
             {
                 await Task.Delay(300);
                 chat = await Task.Run(() => ChatWindows.FindChat(before, friendName));
+                // Steam may open the chat in a window that has no friend name in its title: after a few seconds the Steam window in front is taken
+                if (chat == IntPtr.Zero && attempt >= 8)
+                {
+                    var front = await Task.Run(() => { var w = ChatWindows.ForegroundSteam(out var t); return (w, t); });
+                    if (front.w != IntPtr.Zero && !front.t.Equals("Steam", StringComparison.OrdinalIgnoreCase)) chat = front.w;
+                }
+                if (attempt is 0 or 10 or 25) XboxMode.Note($"Chat: tentativa {attempt + 1}, janelas da Steam agora: {ChatWindows.Describe(await Task.Run(ChatWindows.SteamWindows))}");
             }
-            if (chat == IntPtr.Zero) return; // the chat opened (or not) in Steam; there is nothing to steer
+            if (chat == IntPtr.Zero)
+            {
+                XboxMode.Note("Chat: a janela da conversa não foi encontrada.");
+                Say("Não achei a janela do chat na Steam. A conversa pode ter aberto no cliente da Steam.");
+                return;
+            }
+            XboxMode.Note("Chat: janela encontrada.");
 
             WindowFront.BringToFront(chat);
             var keyboard = new ChatKeyboard(chat, () => { _chatKeyboard = null; BackgroundPad.SetActive(_runs.Count > 0 || XboxMode.Active); BringLauncherToFront(); });

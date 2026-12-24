@@ -50,7 +50,7 @@ public partial class MainWindow
         DetailUninstall.Visibility = !card.Game.NotInstalled && (FromStore(card.Game) || card.Game.Source == "Manual") ? Visibility.Visible : Visibility.Collapsed;
         DetailUninstallText.Text = UninstallLabel();
         UpdateUpdateButton(card);
-        DetailAch.Visibility = card.Game.Source is "Steam" or "Epic" && !card.Game.NotInstalled ? Visibility.Visible : Visibility.Collapsed;
+        DetailAch.Visibility = (card.Game.Source == "Steam" || (RaOn(card.Game) && !card.Game.NotInstalled)) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>"Atualizar" shows while an installed Epic / GOG game has a newer build.</summary>

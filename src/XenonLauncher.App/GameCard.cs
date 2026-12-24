@@ -291,10 +291,32 @@ public sealed class GameCard : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastPlayedText)));
     }
 
-    public void EnsureCoverLoaded()
+    /// <summary>The tall cover only (the achievements tiles): the usual cover only when the game has no tall one.</summary>
+    public void EnsureTallLoaded()
+    {
+        if (Game.PortraitPath is not { } tall) { EnsureCoverLoaded(false); return; }
+        _coverWanted = true;
+        if (_portraitRequested) return;
+        _portraitRequested = true;
+        _ = Load(tall, ImageLoader.PortraitWidth, image => { if (Game.PortraitPath != tall) return; _portrait = image; Raise(nameof(Portrait)); Raise(nameof(WideOrCover)); },
+            () => { if (Game.PortraitPath == tall) _portraitRequested = false; });
+    }
+
+    /// <summary>Lets go of the big pictures (a long library scrolled through would keep every cover in memory); they load again when asked for.</summary>
+    public void ReleaseImages()
+    {
+        if (_cover is null && _portrait is null) return;
+        _cover = null; _coverRequested = false; _coverWanted = false;
+        _portrait = null; _portraitRequested = false;
+        Raise(nameof(Cover)); Raise(nameof(Portrait)); Raise(nameof(WideOrCover)); Raise(nameof(SkeletonVisibility));
+        ImageLoader.NoteReleased();
+    }
+
+    /// <param name="withPortrait">False for the square tiles of the library grid: they only show the cover, the tall picture would be 2 MB of memory for nothing.</param>
+    public void EnsureCoverLoaded(bool withPortrait = true)
     {
         _coverWanted = true;
-        if (!_portraitRequested && Game.PortraitPath is { } tall)
+        if (withPortrait && !_portraitRequested && Game.PortraitPath is { } tall)
         {
             _portraitRequested = true;
             _ = Load(tall, ImageLoader.PortraitWidth, image => { if (Game.PortraitPath != tall) return; _portrait = image; Raise(nameof(Portrait)); Raise(nameof(WideOrCover)); },
@@ -397,7 +419,24 @@ public sealed class GameCard : INotifyPropertyChanged
 internal static class ImageLoader
 {
     // A big library asks for hundreds of pictures at once: decode a few at a time so the interface stays free.
-    private static readonly SemaphoreSlim Gate = new(Math.Clamp(Environment.ProcessorCount, 4, 8));
+    private static readonly SemaphoreSlim Gate = new(Math.Clamp(Environment.ProcessorCount / 3, 2, 4)); // few at a time: each decode briefly takes several MB of native memory
+
+    // The pixels of a decoded picture live in native memory that the garbage collector does not see (the managed heap stays small, so it hardly ever runs):
+    // after pictures are let go, a collection is asked for, or their memory would only come back at some later time.
+    private static int _released;
+    private static readonly System.Threading.Timer Reclaimer = new(_ =>
+    {
+        if (Interlocked.Exchange(ref _released, 0) == 0) return;
+        GC.Collect(2, GCCollectionMode.Forced, true, false);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(2, GCCollectionMode.Forced, true, false);
+        // what is no longer used goes out of the working set (the number Task Manager shows); what is still on screen comes back by itself, from RAM, when touched
+        try { EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle); } catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+    });
+    [System.Runtime.InteropServices.DllImport("psapi.dll")] private static extern bool EmptyWorkingSet(IntPtr process);
+    public static void NoteReleased() => Interlocked.Increment(ref _released);
+    /// <summary>Collects (off the interface thread) a moment after the last release.</summary>
+    public static void ReclaimSoon(bool force = false) { if (force) Interlocked.Increment(ref _released); Reclaimer.Change(1500, System.Threading.Timeout.Infinite); }
 
     // Decoded list pictures stay in memory for the whole run, so a switch between the modes does not load them again.
     private static readonly ConcurrentDictionary<string, ImageSource> ThumbMemory = new();
@@ -462,8 +501,32 @@ internal static class ImageLoader
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    // Small pictures (200 px) for long lists such as the achievements page: it shows ~130 games at once, and with the full cover and the tall cover decoded
+    // for each of them (about 3.5 MB per game) the memory jumped by 800 MB and the garbage collector froze the screen. Here each costs ~0.2 MB.
+    private static readonly ConcurrentDictionary<string, ImageSource> SmallMemory = new();
+    private const int SmallWidth = 200;
+
+    public static bool TryGetSmall(string path, out ImageSource? image)
+    {
+        var found = SmallMemory.TryGetValue(path, out var value);
+        image = value;
+        return found;
+    }
+
+    public static async Task<ImageSource?> LoadSmallAsync(string path)
+    {
+        await Gate.WaitAsync();
+        try
+        {
+            var image = await Task.Run(() => DecodeSmart(path, SmallWidth));
+            if (image is not null) SmallMemory[path] = image;
+            return image;
+        }
+        finally { Gate.Release(); }
+    }
+
     /// <summary>For the picture the person is looking at: no waiting behind the queue of the other pictures.</summary>
-    public static Task<ImageSource?> LoadNowAsync(string path, int decodeWidth) => Task.Run(() => Decode(path, decodeWidth));
+    public static Task<ImageSource?> LoadNowAsync(string path, int decodeWidth) => Task.Run(() => DecodeSmart(path, decodeWidth));
 
     private static readonly SemaphoreSlim LowGate = new(2);
     private const int LowWidth = 1024;
@@ -520,8 +583,46 @@ internal static class ImageLoader
     public static async Task<ImageSource?> LoadAsync(string path, int decodeWidth)
     {
         await Gate.WaitAsync();
-        try { return await Task.Run(() => Decode(path, decodeWidth)); }
+        try { return await Task.Run(() => DecodeSmart(path, decodeWidth)); }
         finally { Gate.Release(); }
+    }
+
+    /// <summary>Folder of the small copies of the covers (a few tens of KB each) made at the size the tiles use.</summary>
+    public static string CoverDir => Path.Combine(SettingsStore.DefaultDirectory, "cache", "covers");
+
+    /// <summary>
+    /// Covers of a store can be big files (hundreds of KB, even MB). Reading one takes a buffer of its size (it goes to the large object heap: the garbage collector then
+    /// runs several times a second while a long list is scrolled) and a slow decode. The first time, the cover is decoded at tile size and saved as a small JPEG;
+    /// after that the small copy is read (fast, and below the size that goes to the large heap).
+    /// </summary>
+    private static ImageSource? DecodeSmart(string path, int decodeWidth)
+    {
+        if (decodeWidth is < 150 or >= 900) return Decode(path, decodeWidth);
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists) return null;
+            if (info.Length < 60 * 1024) return Decode(path, decodeWidth); // already small
+            var name = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes($"{path.ToLowerInvariant()}|{info.LastWriteTimeUtc.Ticks}|{info.Length}|{decodeWidth}"))) + ".jpg";
+            var saved = Path.Combine(CoverDir, name);
+            if (File.Exists(saved) && Decode(saved, 0) is { } fromDisk) return fromDisk;
+            var image = Decode(path, decodeWidth);
+            if (image is BitmapSource source)
+            {
+                try
+                {
+                    Directory.CreateDirectory(CoverDir);
+                    var encoder = new JpegBitmapEncoder { QualityLevel = 88 };
+                    encoder.Frames.Add(BitmapFrame.Create(source));
+                    var temp = saved + ".tmp";
+                    using (var stream = File.Create(temp)) encoder.Save(stream);
+                    File.Move(temp, saved, true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { /* only the small copy is missing */ }
+            }
+            return image;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>

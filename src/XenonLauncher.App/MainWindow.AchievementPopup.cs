@@ -1,4 +1,4 @@
-using System.Net.Http;
+﻿using System.Net.Http;
 using System.Windows;
 using System.Windows.Threading;
 using XenonLauncher.Core;
@@ -7,7 +7,7 @@ using XenonLauncher.Core.GameAchievements;
 
 namespace XenonLauncher.App;
 
-// Pop-up over the game when an achievement is unlocked (Steam and Epic games). While a game runs, its achievements are read now and then
+// Pop-up over the game when an achievement is unlocked (Steam and Epic games, and emulated games through RetroAchievements). While a game runs, its achievements are read now and then
 // (the light Steam count every 30 s when there is a Web API key, the full list about once a minute otherwise and for Epic); when the
 // number of unlocked ones grows, the new ones are found by comparing with the list read when the game started.
 public partial class MainWindow
@@ -18,9 +18,10 @@ public partial class MainWindow
         public int Count;
         public bool Busy;
         public DateTime LastFull = DateTime.MinValue;
+        public DateTime LastTick = DateTime.MinValue;
     }
 
-    private readonly DispatcherTimer _achTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    private readonly DispatcherTimer _achTimer = new() { Interval = TimeSpan.FromSeconds(10) }; // emulated games are read every ~10 s; Steam and Epic keep their own, slower pace (CheckAchievementsAsync)
     private readonly Dictionary<string, AchWatch> _achWatch = new();
     private readonly Queue<AchievementToast> _toasts = new();
     private bool _toastShowing;
@@ -44,7 +45,7 @@ public partial class MainWindow
         try
         {
             if (!Cfg.AchievementPopups) { _achWatch.Clear(); return; }
-            var live = _runs.Values.Where(r => !r.IsApp && r.Running && !r.Suspended && !r.Stopping && r.Card.Game.Source is "Steam" or "Epic" && !string.IsNullOrEmpty(r.Card.Game.Id)).ToList();
+            var live = _runs.Values.Where(r => !r.IsApp && r.Running && !r.Suspended && !r.Stopping && r.Card.Game.Source is "Steam" or "Epic" or "Emulator" && !string.IsNullOrEmpty(r.Card.Game.Id)).ToList();
             foreach (var key in _achWatch.Keys.Where(k => !_runs.ContainsKey(k)).ToList()) _achWatch.Remove(key); // the game is closed: its next run starts a new baseline
             foreach (var run in live)
             {
@@ -62,6 +63,11 @@ public partial class MainWindow
     private async Task CheckAchievementsAsync(GameCard card, AchWatch watch)
     {
         var game = card.Game;
+        if (game.Source != "Emulator")
+        {
+            if (DateTime.UtcNow - watch.LastTick < TimeSpan.FromSeconds(28)) return; // the timer runs more often than Steam and Epic need
+            watch.LastTick = DateTime.UtcNow;
+        }
         var key = App.Settings.SteamWebApiKey;
         var steamId = _profile.SteamId;
         var needFull = watch.Known is null;
@@ -75,7 +81,7 @@ public partial class MainWindow
                 if (quick is { Private: false } q) needFull = q.Unlocked > watch.Count;
                 else needFull = DateTime.UtcNow - watch.LastFull > TimeSpan.FromSeconds(55);
             }
-            else needFull = DateTime.UtcNow - watch.LastFull > TimeSpan.FromSeconds(55);
+            else needFull = DateTime.UtcNow - watch.LastFull > TimeSpan.FromSeconds(game.Source == "Emulator" ? 8 : 55);
         }
         if (!needFull) return;
         watch.LastFull = DateTime.UtcNow;
@@ -83,6 +89,7 @@ public partial class MainWindow
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         AchievementSet set;
         if (game.Source == "Steam") set = await SteamAchievements.FetchAsync(LibraryService.Web, game, steamId, key, cts.Token);
+        else if (game.Source == "Emulator") set = await XenonLauncher.Core.Emulation.RetroAchievements.FetchAsync(LibraryService.Web, game, App.Settings.RetroAchievementsUser, App.Settings.RetroAchievementsKey, cts.Token);
         else
         {
             var tokens = await _library.FreshEpicTokensAsync();

@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using XenonLauncher.Core;
+using XenonLauncher.Core.Emulation;
 using XenonLauncher.Core.Epic;
 using XenonLauncher.Core.GameAchievements;
 using XenonLauncher.Core.Settings;
@@ -68,6 +69,70 @@ public partial class MainWindow
         GpMenuQrText.Text = App.Settings.NoSuspend.Contains(card.Key) ? "Quick Resume: desligado" : "Quick Resume: ligado";
     }
 
+    private void UpdateEmuChoice()
+    {
+        if (_detail is not { } card) return;
+        var applies = GameEmulatorChoice.Applies(card.Game);
+        GpEmuSection.Visibility = applies ? Visibility.Visible : Visibility.Collapsed;
+        if (applies) GpEmuText.Text = AppTexts.T("Emulador") + ": " + AppTexts.T(GameEmulatorChoice.CurrentLabel(card.Game));
+    }
+
+    private async void UpdatePs2Choice()
+    {
+        if (_detail is not { } card) return;
+        if (Ps2GameChoice.Info(card.Game) is not { Any: true } && await Ps2GameChoice.EnsurePatchesAsync(card.Game) && ReferenceEquals(_detail, card))
+            Say(AppTexts.T("Patches do PCSX2 atualizados."));
+        if (_detail is not { } now || !ReferenceEquals(now, card)) return;
+        var info = Ps2GameChoice.Info(card.Game);
+        var show = info is { Any: true };
+        GpPs2Section.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show || info is null) return;
+        GpPs2WideText.Text = Ps2GameChoice.Label(info, true);
+        GpPs2FpsText.Text = Ps2GameChoice.Label(info, false);
+    }
+
+    private void UpdateTweaks()
+    {
+        GpTweakList.Children.Clear();
+        if (_detail is not { } card || card.Game.Source != "Emulator") { GpTweakSection.Visibility = Visibility.Collapsed; return; }
+        var tweaks = GameTweaks.For(card.Game.Platform, card.Game.RomPath, card.Game.ExecutablePath);
+        GpTweakSection.Visibility = tweaks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var tweak in tweaks.Take(8))
+        {
+            var t = tweak;
+            var text = new TextBlock { FontSize = 22, Margin = new Thickness(10, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+            void Show() => text.Text = AppTexts.T(t.Title) + ": " + AppTexts.T(t.Value());
+            Show();
+            var button = new Button { Style = (Style)FindResource("ToolButton"), Height = 64, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Content = text };
+            button.Click += (_, _) =>
+            {
+                if (!t.Step()) { Say(AppTexts.T("Feche o emulador antes de mudar isso.")); return; }
+                Show();
+            };
+            GpTweakList.Children.Add(button);
+        }
+    }
+
+    private void OnGpPs2Wide(object sender, RoutedEventArgs e) => TogglePs2(true);
+
+    private void OnGpPs2Fps(object sender, RoutedEventArgs e) => TogglePs2(false);
+
+    private void TogglePs2(bool widescreen)
+    {
+        if (_detail is not { } card || Ps2GameChoice.Info(card.Game) is not { } info) return;
+        Say(Ps2GameChoice.Toggle(info, widescreen));
+        UpdatePs2Choice();
+    }
+
+    private void OnGpEmulator(object sender, RoutedEventArgs e)
+    {
+        if (_detail is not { } card) return;
+        var label = GameEmulatorChoice.Next(card.Game);
+        UpdateEmuChoice();
+        RefreshEmulatorGamesSoon(); // the games are read again so the new emulator is used
+        Say(AppTexts.T("Este jogo abre com:") + " " + AppTexts.T(label));
+    }
+
     private void OnGpQuickResume(object sender, RoutedEventArgs e)
     {
         if (_detail is not { } card) return;
@@ -112,6 +177,9 @@ public partial class MainWindow
         GpNameBox.Text = card.Name;
         FillLaunchOptions(card);
         UpdateQrText();
+        UpdateEmuChoice();
+        UpdatePs2Choice();
+        UpdateTweaks();
         GpNameBox.Focus();
         GpNameBox.SelectAll();
     }
@@ -309,7 +377,10 @@ public partial class MainWindow
         "private" => "Não consegui ler as conquistas. Se o seu perfil da Steam estiver privado, deixe \"Detalhes do jogo\" como Público e tente de novo.",
         "none" => "Este jogo não tem conquistas.",
         "signin" => "Entre na sua conta da Epic em Configurações > Integrações para ver as conquistas.",
-        "source" => "Conquistas só estão disponíveis para jogos da Steam e da Epic.",
+        "source" => "Conquistas só estão disponíveis para jogos da Steam, da Epic e emulados (RetroAchievements).",
+        "rakey" => "Salve o seu usuário e a chave do RetroAchievements em Configurações > Contas para ver as conquistas dos jogos emulados.",
+        "rabadkey" => "O RetroAchievements não aceitou o usuário ou a chave. Confira os dois em Configurações > Contas.",
+        "nomatch" => "Este jogo não foi encontrado no RetroAchievements (ou a ROM é de uma versão sem conquistas).",
         "fetch" => "Não consegui carregar as conquistas agora. Tente de novo mais tarde.",
         _ => null,
     };

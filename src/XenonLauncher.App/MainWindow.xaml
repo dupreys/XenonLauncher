@@ -27,6 +27,9 @@
             </Rectangle.Fill>
         </Rectangle>
 
+        <!-- The focus ring that glides from tile to tile (FocusGlide) -->
+        <Canvas x:Name="GlideLayer" Grid.RowSpan="2" IsHitTestVisible="False" Panel.ZIndex="4"/>
+
         <!-- Top bar: mark and refresh on the left, pages in the middle, profile and clock on the right -->
         <Grid Grid.Row="0" Margin="80,0,80,0" Panel.ZIndex="30">
             <StackPanel x:Name="TopLeft" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -214,7 +217,7 @@
                     <ToggleButton x:Name="TabEpic" Style="{StaticResource TabPill}" Content="Epic" Tag="Epic" Click="OnTabClick"/>
                     <ToggleButton x:Name="TabGog" Style="{StaticResource TabPill}" Content="GOG" Tag="GOG" Click="OnTabClick"/>
                     <ToggleButton x:Name="TabManual" Style="{StaticResource TabPill}" Content="Adicionados" Tag="Manual" Click="OnTabClick"/>
-                    <ToggleButton x:Name="TabEmu" Style="{StaticResource TabPill}" Content="Emulados" Tag="Emulator" Click="OnTabClick"/>
+                    <ToggleButton x:Name="TabEmu" Style="{StaticResource TabPill}" Content="Emuladores" Tag="Emulator" Click="OnTabClick"/>
                     <ToggleButton x:Name="TabApps" Style="{StaticResource TabPill}" Content="Aplicativos" Tag="Apps" Click="OnTabClick"/>
                 </StackPanel>
             </StackPanel>
@@ -469,6 +472,34 @@
                                             <StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoUndo}" Width="24" Height="24" Margin="4,0,4,0"/><TextBlock x:Name="GpMenuQrText" Text="Quick Resume: ligado" FontSize="22" Margin="10,0,6,0"/></StackPanel>
                                         </Button>
                                         <TextBlock Text="Ligado: o jogo é pausado (sem som) quando você volta ao launcher. Desligado: ele continua aberto, só sem som." FontSize="18" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+
+                                        <StackPanel x:Name="GpPs2Section" Visibility="Collapsed">
+                                            <Rectangle Height="1" Fill="#30FFFFFF" Margin="0,26,0,22"/>
+                                            <TextBlock Text="PlayStation 2" FontSize="20" Foreground="{StaticResource TextMuted}"/>
+                                            <Button x:Name="GpPs2Wide" Style="{StaticResource ToolButton}" Height="64" Margin="0,8,0,0" HorizontalAlignment="Left" Click="OnGpPs2Wide">
+                                                <StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoUndo}" Width="24" Height="24" Margin="4,0,4,0"/><TextBlock x:Name="GpPs2WideText" Text="Widescreen 16:9" FontSize="22" Margin="10,0,6,0"/></StackPanel>
+                                            </Button>
+                                            <Button x:Name="GpPs2Fps" Style="{StaticResource ToolButton}" Height="64" Margin="0,8,0,10" HorizontalAlignment="Left" Click="OnGpPs2Fps">
+                                                <StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoUndo}" Width="24" Height="24" Margin="4,0,4,0"/><TextBlock x:Name="GpPs2FpsText" Text="60 FPS" FontSize="22" Margin="10,0,6,0"/></StackPanel>
+                                            </Button>
+                                            <TextBlock Text="Patches do próprio PCSX2 para este jogo. Valem na próxima vez que ele abrir." FontSize="18" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+
+                                        <StackPanel x:Name="GpTweakSection" Visibility="Collapsed">
+                                            <Rectangle Height="1" Fill="#30FFFFFF" Margin="0,26,0,22"/>
+                                            <TextBlock x:Name="GpTweakTitle" Text="Melhorias deste jogo" FontSize="20" Foreground="{StaticResource TextMuted}"/>
+                                            <StackPanel x:Name="GpTweakList"/>
+                                            <TextBlock Text="Ficam salvas nos arquivos do próprio emulador e valem na próxima vez que o jogo abrir." FontSize="18" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        </StackPanel>
+
+                                        <StackPanel x:Name="GpEmuSection" Visibility="Collapsed">
+                                            <Rectangle Height="1" Fill="#30FFFFFF" Margin="0,26,0,22"/>
+                                            <TextBlock Text="Emulador deste jogo" FontSize="20" Foreground="{StaticResource TextMuted}"/>
+                                            <Button x:Name="GpEmuBtn" Style="{StaticResource ToolButton}" Height="64" Margin="0,8,0,10" HorizontalAlignment="Left" Click="OnGpEmulator">
+                                                <StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoUndo}" Width="24" Height="24" Margin="4,0,4,0"/><TextBlock x:Name="GpEmuText" Text="Automático" FontSize="22" Margin="10,0,6,0"/></StackPanel>
+                                            </Button>
+                                            <TextBlock Text="Aperte para trocar. Automático: o emulador escolhido para a plataforma. Os outros abrem só este jogo." FontSize="18" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                        </StackPanel>
                                     </StackPanel>
                                 </ScrollViewer>
 
@@ -511,16 +542,28 @@
                     </Border>
                     <TextBlock x:Name="SetName" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" Margin="16,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
                 </StackPanel>
-                <ToggleButton x:Name="SecGeneral" Style="{StaticResource SideItem}" Content="Geral" Tag="General" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
-                <ToggleButton x:Name="SecLook" Style="{StaticResource SideItem}" Content="Aparência" Tag="Look" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
-                <ToggleButton x:Name="SecGames" Style="{StaticResource SideItem}" Content="Jogos" Tag="Games" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
-                <ToggleButton x:Name="SecEmu" Style="{StaticResource SideItem}" Content="Emuladores" Tag="Emulators" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
-                <ToggleButton x:Name="SecIntegrations" Style="{StaticResource SideItem}" Content="Contas" Tag="Integrations" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
-                <ToggleButton x:Name="SecSystem" Style="{StaticResource SideItem}" Content="Sistema" Tag="System" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"/>
+                <ToggleButton x:Name="SecGeneral" Style="{StaticResource SideItem}" Tag="General" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" FontFamily="{StaticResource IconFont}" FontSize="26" Width="46" VerticalAlignment="Center"/><TextBlock Text="Geral" VerticalAlignment="Center"/></StackPanel></ToggleButton>
+                <ToggleButton x:Name="SecLook" Style="{StaticResource SideItem}" Tag="Look" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE790;" FontFamily="{StaticResource IconFont}" FontSize="26" Width="46" VerticalAlignment="Center"/><TextBlock Text="Aparência" VerticalAlignment="Center"/></StackPanel></ToggleButton>
+                <ToggleButton x:Name="SecGames" Style="{StaticResource SideItem}" Tag="Games" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" FontSize="26" Width="46" VerticalAlignment="Center"/><TextBlock Text="Jogos" VerticalAlignment="Center"/></StackPanel></ToggleButton>
+                <ToggleButton x:Name="SecEmu" Style="{StaticResource SideItem}" Tag="Emulators" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" FontFamily="{StaticResource IconFont}" FontSize="26" Width="46" VerticalAlignment="Center"/><TextBlock Text="Emuladores" VerticalAlignment="Center"/></StackPanel></ToggleButton>
+                <ToggleButton x:Name="SecIntegrations" Style="{StaticResource SideItem}" Tag="Integrations" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE77B;" FontFamily="{StaticResource IconFont}" FontSize="26" Width="46" VerticalAlignment="Center"/><TextBlock Text="Contas" VerticalAlignment="Center"/></StackPanel></ToggleButton>
+                <ToggleButton x:Name="SecStorage" Style="{StaticResource SideItem}" Tag="Storage" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDA2;" FontFamily="{StaticResource IconFont}" FontSize="26" Width="46" VerticalAlignment="Center"/><TextBlock Text="Armazenamento" VerticalAlignment="Center"/></StackPanel></ToggleButton>
+                <ToggleButton x:Name="SecSystem" Style="{StaticResource SideItem}" Tag="System" Click="OnSectionClick" GotKeyboardFocus="OnSectionFocus"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="26" Width="46" VerticalAlignment="Center"/><TextBlock Text="Sistema" VerticalAlignment="Center"/></StackPanel></ToggleButton>
             </StackPanel>
             <Grid Grid.Column="1" Margin="40,100,80,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <TextBlock x:Name="SetTitle" FontSize="34" FontWeight="SemiBold" Margin="0,0,0,26" Visibility="Collapsed"/>
+                <Border x:Name="SetInfo" Grid.Row="1" Grid.Column="1" Visibility="Collapsed" Width="470" VerticalAlignment="Top" Margin="26,4,0,0" CornerRadius="22" Background="#99121722" BorderBrush="#1AFFFFFF" BorderThickness="1.5" Padding="30,26,30,30">
+                    <StackPanel>
+                        <TextBlock x:Name="SetInfoPath" FontSize="18" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="SetInfoIcon" FontFamily="Segoe MDL2 Assets" FontSize="46" Foreground="{StaticResource TextSoft}" Margin="0,22,0,0" HorizontalAlignment="Left"/>
+                        <TextBlock x:Name="SetInfoTitle" FontSize="32" FontWeight="Bold" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                        <TextBlock x:Name="SetInfoBody" FontSize="20" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                        <TextBlock x:Name="SetInfoList" FontSize="20" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap" Margin="0,18,0,0" Visibility="Collapsed"/>
+                        <TextBlock x:Name="SetInfoValue" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,20,0,0"/>
+                    </StackPanel>
+                </Border>
                 <ScrollViewer x:Name="SetScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-8,0,-8,56">
                     <StackPanel x:Name="SetRows" Margin="8,4,8,60"/>
                 </ScrollViewer>
@@ -592,7 +635,7 @@
                 </Grid>
             </Border>
 
-            <Border x:Name="StatsPanel" Visibility="Collapsed" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0,-120,0,0"
+            <Border x:Name="StatsPanel" Focusable="True" FocusVisualStyle="{x:Null}" PreviewKeyDown="OnStatsKey" Visibility="Collapsed" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0,-120,0,0"
                     CornerRadius="0" Background="#F70B0F17" Padding="70,34,70,22">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -600,7 +643,17 @@
                     <ScrollViewer x:Name="StatsScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False">
                         <ContentControl x:Name="StatsHost" Focusable="False" Margin="4,0"/>
                     </ScrollViewer>
-                    <Button x:Name="StatsClose" Grid.Row="2" PreviewKeyDown="OnStatsKey" Style="{StaticResource GameRow}" Click="OnStatsCloseClick" Margin="0,10,0,0"><TextBlock Text="Voltar" FontSize="24" Margin="12,8"/></Button>
+                </Grid>
+            </Border>
+
+            <Border x:Name="MediaPanel" Focusable="True" FocusVisualStyle="{x:Null}" Visibility="Collapsed" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0,-120,0,0"
+                    CornerRadius="0" Background="#F70B0F17" Padding="70,34,70,84">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <TextBlock Text="Mídias" FontSize="38" FontWeight="Bold" Margin="6,0,0,16"/>
+                    <ScrollViewer x:Name="MediaScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False">
+                        <ContentControl x:Name="MediaHost" Focusable="False" Margin="4,0"/>
+                    </ScrollViewer>
                 </Grid>
             </Border>
 
@@ -697,7 +750,10 @@
                     <TextBlock Text="Atalhos" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="6,10,0,10"/>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Button Style="{StaticResource QuickTile}" Tag="Media" Click="OnPowerAction" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="&#xE722;" FontFamily="Segoe MDL2 Assets" FontSize="22"/><TextBlock Text="Mídias" FontSize="20" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                        </Button>
                         <Button Style="{StaticResource QuickTile}" Tag="Downloads" Click="OnPowerAction" Grid.Row="0" Grid.Column="0">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><local:Ico Data="{StaticResource IcoDownload}" Width="24" Height="24"/><TextBlock x:Name="ProfileDownloadsText" Text="Downloads" FontSize="20" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
                         </Button>
@@ -831,7 +887,9 @@
                 </LinearGradientBrush>
             </Border.Background>
             <StackPanel KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.TabNavigation="Contained">
-                <TextBlock x:Name="OskText" Visibility="Collapsed"/>
+                <Border x:Name="OskField" Visibility="Collapsed" Background="#99121722" BorderBrush="#33FFFFFF" BorderThickness="1.5" CornerRadius="16" Padding="22,12" Margin="0,0,0,16" MinHeight="58">
+                    <TextBlock x:Name="OskText" FontSize="26" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Border>
                 <StackPanel x:Name="OskRows"/>
             </StackPanel>
         </Border>

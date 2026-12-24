@@ -108,6 +108,7 @@ public partial class MainWindow
                     var tokens = await _library.FreshEpicTokensAsync();
                     set = await new EpicAchievementsClient(LibraryService.Web).FetchAsync(tokens, game.CatalogNamespace, "pt-BR", cts.Token);
                 }
+                else if (game.Source == "Emulator") set = await XenonLauncher.Core.Emulation.RetroAchievements.FetchAsync(LibraryService.Web, game, Cfg.RetroAchievementsUser, Cfg.RetroAchievementsKey, cts.Token);
                 else set = AchievementSet.Failed("source");
                 if (set.Problem is null or "noprogress" or "none") _achCache[card.Key] = (DateTime.UtcNow, set);
             }

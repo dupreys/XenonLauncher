@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -18,7 +18,7 @@ public static class SettingsBackup
 
     private static readonly string[] Excluded =
     {
-        nameof(AppSettings.SteamWebApiKey), nameof(AppSettings.SteamGridDbApiKey), nameof(AppSettings.EpicTokens), nameof(AppSettings.GogTokens),
+        nameof(AppSettings.SteamWebApiKey), nameof(AppSettings.SteamGridDbApiKey), nameof(AppSettings.EpicTokens), nameof(AppSettings.GogTokens), nameof(AppSettings.RetroAchievementsKey),
         nameof(AppSettings.LastUpdateCheck),
         nameof(AppSettings.LastSeenVersion),
         nameof(AppSettings.NotifiedUpdate),

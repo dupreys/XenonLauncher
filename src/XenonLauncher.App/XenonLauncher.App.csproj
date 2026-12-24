@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>XenonLauncher.App</RootNamespace>
     <AssemblyName>XenonLauncher</AssemblyName>
-    <Version>1.0.9</Version>
+    <Version>1.0.10</Version>
     <TieredPGO>false</TieredPGO>
     <!-- Published with a runtime (dotnet publish -r win-x64): the code is compiled ahead of time, so the launcher opens faster and does not stutter
          the first time each screen is shown (the JIT would compile it then). Without a runtime (dotnet run) this does nothing. -->
@@ -22,8 +22,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The collector gives memory back sooner (0-9, higher = tighter). -->
-    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+    <!-- (ConserveMemory was removed: it made the collector compact the big heap several times a second while a long list was scrolled; the images are now released and collected on purpose.) -->
     <RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" />
   </ItemGroup>
 

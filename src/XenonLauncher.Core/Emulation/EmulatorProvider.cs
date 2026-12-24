@@ -28,10 +28,12 @@ public sealed class EmulatorProvider : IGameProvider
     private readonly object _lock = new();
 
     private readonly Func<bool>? _launchBox;
+    private readonly Func<IReadOnlyDictionary<string, string>>? _perGame;
 
-    public EmulatorProvider(Func<IReadOnlyList<EmulatorEntry>> emulators, Func<IReadOnlyList<RomFolder>> folders, Func<IReadOnlyDictionary<string, string>> esdeChoices, Func<bool>? launchBox = null)
+    public EmulatorProvider(Func<IReadOnlyList<EmulatorEntry>> emulators, Func<IReadOnlyList<RomFolder>> folders, Func<IReadOnlyDictionary<string, string>> esdeChoices, Func<bool>? launchBox = null, Func<IReadOnlyDictionary<string, string>>? perGame = null)
     {
         _launchBox = launchBox;
+        _perGame = perGame;
         _emulators = emulators;
         _folders = folders;
         _esdeChoices = esdeChoices;
@@ -70,22 +72,49 @@ public sealed class EmulatorProvider : IGameProvider
         return null;
     }
 
+    /// <summary>What can open a game of this platform, for the per-game choice: (label, value "emulatorId|core"). The first is the usual, "automatic" one.</summary>
+    public static List<(string Label, string Value)> Choices(Platform platform, IReadOnlyList<EmulatorEntry> emulators)
+    {
+        var list = new List<(string, string)>();
+        foreach (var e in emulators.Where(e => File.Exists(e.ExePath)))
+        {
+            if (e.Kind == "RetroArch")
+                foreach (var core in RetroArch.CoresFor(platform, RetroArch.InstalledCores(e.ExePath))) list.Add(($"{e.Name} · {core}", e.Id + "|" + core));
+            else if (e.Kind == "Standalone" && Standalone.ById(e.Profile ?? Standalone.Identify(e.ExePath)?.Id) is { } def && def.Platforms.Contains(platform.Key)) list.Add((e.Name, e.Id + "|"));
+        }
+        return list;
+    }
+
+    /// <summary>The emulator and core of a per-game choice; null when it no longer exists (the platform's choice is used then).</summary>
+    private static (EmulatorEntry Emulator, string? Core)? ResolveChoice(Platform platform, IReadOnlyList<EmulatorEntry> emulators, string value)
+    {
+        var bar = value.IndexOf('|');
+        var id = bar < 0 ? value : value[..bar];
+        var core = bar < 0 || bar == value.Length - 1 ? null : value[(bar + 1)..];
+        foreach (var (_, v) in Choices(platform, emulators))
+            if (v == value) return (emulators.First(e => e.Id == id), core);
+        return null;
+    }
+
     public Task<IReadOnlyList<Game>> GetGamesAsync(CancellationToken cancellationToken = default) => Task.Run<IReadOnlyList<Game>>(() =>
     {
         var games = new List<Game>();
         var commands = new Dictionary<string, Cmd>();
         var emulators = _emulators();
+        var perGame = _perGame?.Invoke() ?? new Dictionary<string, string>();
 
         foreach (var folder in _folders())
         {
             if (cancellationToken.IsCancellationRequested) break;
             var platform = Platforms.Find(folder.Platform);
             if (platform is null || Resolve(folder, emulators) is not { } found) continue;
-            var (emulator, core) = found;
+            var (defaultEmulator, defaultCore) = found;
             foreach (var rom in Platforms.FindRoms(platform, folder.Folder))
             {
                 var id = IdOf(rom);
                 if (commands.ContainsKey(id)) continue;
+                var (emulator, core) = (defaultEmulator, defaultCore);
+                if (perGame.TryGetValue(id, out var chosen) && ResolveChoice(platform, emulators, chosen) is { } picked) (emulator, core) = picked; // this game has its own emulator
                 var title = Platforms.TitleFromFile(rom);
                 var lb = LaunchBox.Lookup(platform.Key, title);
                 games.Add(new Game(ProviderName, id, title)
@@ -184,6 +213,7 @@ public sealed class EmulatorProvider : IGameProvider
         if (!File.Exists(cmd.Exe)) throw new FileNotFoundException("The emulator was not found.", cmd.Exe);
         if (game.RomPath is { Length: > 0 } rom && !File.Exists(rom)) throw new FileNotFoundException("The ROM was not found.", rom);
 
+        EmulatorHotkeys.FreeLauncherCombo(cmd.Exe); // PCSX2 shuts the game down on Select + Start, the launcher's own menu combination
         var info = new ProcessStartInfo(cmd.Exe) { UseShellExecute = false, WorkingDirectory = cmd.WorkDir };
         foreach (var a in cmd.Args) info.ArgumentList.Add(a);
         if (!string.IsNullOrWhiteSpace(extraArgs))

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace XenonLauncher.Core.Settings;
@@ -8,7 +8,7 @@ public sealed class SettingsStore
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     /// <summary>JSON names of the settings that hold secrets (stored encrypted, see <see cref="SecretProtector"/>).</summary>
-    private static readonly string[] SecretFields = { nameof(AppSettings.SteamWebApiKey), nameof(AppSettings.SteamGridDbApiKey), nameof(AppSettings.EpicTokens), nameof(AppSettings.GogTokens) };
+    private static readonly string[] SecretFields = { nameof(AppSettings.SteamWebApiKey), nameof(AppSettings.SteamGridDbApiKey), nameof(AppSettings.EpicTokens), nameof(AppSettings.GogTokens), nameof(AppSettings.RetroAchievementsKey) };
 
     public SettingsStore(string? filePath = null) => FilePath = filePath ?? DefaultFilePath;
 

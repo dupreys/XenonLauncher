@@ -80,10 +80,33 @@ public partial class MainWindow
         if (_emuView is { } view3 && view3.StartsWith("esde:", StringComparison.Ordinal) && Cfg.Emulators.FirstOrDefault(x => x.Id == view3[5..]) is { } esde) { BuildEsdeSystems(esde); return; }
         if (_emuView is { } view2 && view2.StartsWith("plat:", StringComparison.Ordinal) && Platforms.Find(view2[5..]) is { } platform) { BuildPlatform(platform); return; }
         if (_emuView == "plats") { BuildPlatformList(); return; }
+        if (_emuView == "bios") { BuildBios(); return; }
+        if (_emuView is { } view4 && view4.StartsWith("gfx:", StringComparison.Ordinal) && Cfg.Emulators.FirstOrDefault(x => x.Id == view4[4..]) is { } gfxEmu) { BuildGraphics(gfxEmu); return; }
         _emuView = null;
 
         AddRow("Adicionar um emulador", "Escolha o retroarch.exe (os núcleos vêm da pasta \"cores\"), o ES-DE.exe (as plataformas e os emuladores vêm dele), um emulador conhecido (Dolphin, PCSX2, Cemu, DuckStation, PPSSPP, melonDS, mGBA) ou qualquer outro programa, como emulador personalizado.", Glyph(""), () =>
             OpenPicker("exe", "Escolher o emulador", null, path => AddEmulator(path)));
+        foreach (var choice in PortableInstall.Choices)
+        {
+            var c = choice;
+            var have = Cfg.Emulators.Any(e => string.Equals(e.ExePath, PortableInstall.Installed(c) ?? "", StringComparison.OrdinalIgnoreCase));
+            AddRow(string.Format(AppTexts.T("Instalar o {0} portátil"), c.Name), "Baixa a versão mais nova do site oficial (GitHub), deixa numa pasta do Xenon e já adiciona na lista. Seus ajustes e saves são mantidos ao atualizar.",
+                Text(have ? "Atualizar" : "Instalar"), async () =>
+                {
+                    Say(string.Format(AppTexts.T("Baixando o {0}…"), c.Name));
+                    var (exe, error) = await PortableInstall.InstallAsync(c, LibraryService.Web, CancellationToken.None);
+                    if (exe is null) { Say(AppTexts.T(error ?? "Não consegui instalar.")); return; }
+                    if (!Cfg.Emulators.Any(e => string.Equals(e.ExePath, exe, StringComparison.OrdinalIgnoreCase))) AddEmulator(exe);
+                    else { Say(string.Format(AppTexts.T("{0} atualizado."), c.Name)); Rebuild(_rowIndex); }
+                });
+        }
+        AddRow("Importar BIOS de uma pasta", "Escolha a pasta (pode ter subpastas e arquivos .zip) onde estão suas BIOS. O Xenon copia cada uma para a pasta que os seus emuladores usam. Nada é apagado nem movido.", Glyph(""), () =>
+            OpenPicker("folder", "Pasta com as BIOS", null, path =>
+            {
+                var result = BiosImport.Run(path, Cfg.Emulators);
+                Say(result.Copied > 0 ? string.Format(AppTexts.T("{0} arquivos de BIOS copiados."), result.Copied)
+                    : result.Already > 0 ? "As BIOS que achei já estavam no lugar." : "Não achei nenhuma BIOS conhecida nessa pasta.");
+            }));
         Toggle("Informações dos jogos (LaunchBox)", "Baixa uma vez a base de dados do LaunchBox (cerca de 100 MB) e mostra descrição, data, produtora, gêneros e imagens dos jogos emulados. Os textos vêm em inglês.",
             () => Cfg.LaunchBoxMetadata, v => Cfg.LaunchBoxMetadata = v, () => { if (Cfg.LaunchBoxMetadata) RefreshEmulatorGamesSoon(); });
         if (Cfg.LaunchBoxMetadata)
@@ -101,9 +124,54 @@ public partial class MainWindow
             AddRow(e.Name, e.ExePath + extra, Text(exists ? "✓ " + AppTexts.T("Instalado") : AppTexts.T("Não encontrado")), () => { _emuView = "emu:" + e.Id; Rebuild(0); });
         }
 
+        AddRow("Verificar BIOS", "Mostra, para cada plataforma que tem pasta de ROMs, se os arquivos de BIOS que o emulador precisa estão no lugar e onde colocar os que faltam.",
+            Text(BiosSummary()), () => { _emuView = "bios"; Rebuild(0); });
         var set = Cfg.RomFolders.Count;
         AddRow("Pastas de ROMs por plataforma", "A pasta das ROMs de cada console (NES, SNES, PlayStation, GameCube...) e o emulador que abre cada uma.",
             Text(string.Format(AppTexts.T("{0} de {1} com pasta"), set, Platforms.All.Count)), () => { _emuView = "plats"; Rebuild(0); });
+    }
+
+    /// <summary>The picture settings of one emulator: each row shows the current value, A goes to the next one and saves it in the emulator's own configuration.</summary>
+    private void BuildGraphics(EmulatorEntry e)
+    {
+        foreach (var option in EmulatorGraphics.Options(e))
+        {
+            var o = option;
+            AddRow(o.Title, o.Hint, Text(EmulatorGraphics.Current(e, o)), () =>
+            {
+                if (!EmulatorGraphics.Next(e, o, out var why)) { Say(why); return; }
+                Say(AppTexts.T(o.Title) + ": " + AppTexts.T(EmulatorGraphics.Current(e, o)));
+                Rebuild(_rowIndex);
+            });
+        }
+        AddRow("Voltar", null, null, () => { _emuView = "emu:" + e.Id; Rebuild(0); });
+    }
+
+    private string BiosSummary()
+    {
+        var lines = BiosCheck.Check(Cfg.RomFolders, Cfg.Emulators);
+        var bad = lines.Count(l => !l.Ok && !l.Optional);
+        return lines.Count == 0 ? AppTexts.T("Nada para verificar") : bad == 0 ? "✓ " + AppTexts.T("Tudo certo") : string.Format(AppTexts.T("{0} com arquivos faltando"), bad);
+    }
+
+    /// <summary>The BIOS check: one row per platform with a ROM folder; A opens the folder where the missing files go.</summary>
+    private void BuildBios()
+    {
+        var lines = BiosCheck.Check(Cfg.RomFolders, Cfg.Emulators);
+        if (lines.Count == 0)
+            AddRow("Nada para verificar", "Escolha as pastas de ROMs e o emulador de cada plataforma. Só as plataformas que precisam de BIOS aparecem aqui.", null, null);
+        foreach (var l in lines)
+        {
+            var right = l.Ok ? "✓ " + AppTexts.T("Tudo certo") : l.Optional ? AppTexts.T("Opcional faltando") : AppTexts.T("Faltando");
+            var folder = l.Folder;
+            AddRow(l.Platform, l.Detail + "  ·  " + l.Emulator, Text(right), () =>
+            {
+                if (folder is null) return;
+                try { Directory.CreateDirectory(folder); System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + folder + "\"") { UseShellExecute = true })?.Dispose(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException) { Say("Não consegui abrir a pasta."); }
+            });
+        }
+        AddRow("Voltar", null, null, () => { _emuView = null; Rebuild(0); });
     }
 
     /// <summary>The submenu with every platform and its ROM folder.</summary>
@@ -156,6 +224,8 @@ public partial class MainWindow
     {
         var present = File.Exists(e.ExePath);
         AddRow(e.Name, e.ExePath + (present ? "" : "  ·  " + AppTexts.T("o arquivo não está mais nesse caminho; remova e adicione de novo")), Text(present ? "✓ " + AppTexts.T("Instalado") : AppTexts.T("Não encontrado")), null);
+        if (present && EmulatorGraphics.Supports(e))
+            AddRow("Gráficos", "Resolução, filtragem de texturas, proporção de tela e sincronização vertical deste emulador, mudados aqui mesmo. Feche o emulador antes.", Glyph("\uE7F4"), () => { _emuView = "gfx:" + e.Id; Rebuild(0); }, "\uE7F4");
         if (e.Kind == "ESDE")
         {
             var n = EmulatorProvider.EsdeSystems.TryGetValue(e.Id, out var systems) ? systems.Count : 0;

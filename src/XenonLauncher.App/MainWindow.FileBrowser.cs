@@ -41,7 +41,7 @@ public partial class MainWindow
         _fbToken++;
         FileBrowser.Visibility = Visibility.Collapsed;
         FbRows.Children.Clear();
-        if (_fbMode == "game") FocusContent();
+        if (_fbMode is "game" or "drive") FocusContent();
         else Dispatcher.BeginInvoke(new Action(() => FocusRow(_rowIndex)), System.Windows.Threading.DispatcherPriority.Loaded); // back to the Settings row that opened it
     }
 
@@ -76,7 +76,7 @@ public partial class MainWindow
         _fbFolder = folder;
         FbKicker.Text = AppTexts.T(_fbKicker);
         FbTitle.Text = folder is null ? AppTexts.T("Este dispositivo") : IsSpecial(folder) ? AppTexts.T(folder == SteamToken ? "Atalhos da Steam" : "Encontrados no computador") : (Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)) is { Length: > 0 } leaf ? leaf : folder);
-        FbPath.Text = folder is not null && IsSpecial(folder) ? "" : folder ?? AppTexts.T(_fbMode == "game" ? "Escolha o disco ou a pasta onde está o jogo" : _fbMode == "exe" ? "Escolha o disco ou a pasta onde está o programa" : "Escolha o disco e a pasta");
+        FbPath.Text = folder is not null && IsSpecial(folder) ? "" : folder ?? AppTexts.T(_fbMode == "drive" ? "Escolha o disco" : _fbMode == "game" ? "Escolha o disco ou a pasta onde está o jogo" : _fbMode == "exe" ? "Escolha o disco ou a pasta onde está o programa" : "Escolha o disco e a pasta");
         FbHint.Text = AppTexts.T(_fbMode == "game" ? "A  Abrir / adicionar     B  Voltar" : "A  Abrir / escolher     B  Voltar");
 
         List<FbEntry> entries;
@@ -126,9 +126,17 @@ public partial class MainWindow
                 string label;
                 try { if (!drive.IsReady) continue; label = drive.VolumeLabel; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                if (mode == "drive")
+                {
+                    string free;
+                    try { free = FormatFree(drive.AvailableFreeSpace); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { free = ""; }
+                    list.Add(new FbEntry("drive", drive.Name.TrimEnd('\\'), (label.Length > 0 ? label + "  ·  " : "") + free, drive.Name.Substring(0, 1), "\uEDA2"));
+                    continue;
+                }
                 list.Add(new FbEntry("folder", drive.Name.TrimEnd('\\'), label, drive.RootDirectory.FullName, "\uEDA2"));
                 drives.Add(drive.RootDirectory.FullName);
             }
+            if (mode == "drive") return list;
             // quick ways in: the folders that are hidden or deep, where programs like EmuDeck keep theirs
             var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             if (Directory.Exists(roaming)) list.Add(new FbEntry("folder", AppTexts.T("Dados de aplicativos (AppData)"), roaming, roaming, "\uE80F"));
@@ -175,6 +183,8 @@ public partial class MainWindow
         }
         return list;
     }
+
+    private static string FormatFree(long bytes) => AppTexts.T("livres:") + " " + (bytes >= 1L << 40 ? $"{bytes / (double)(1L << 40):0.#} TB" : $"{bytes / (double)(1L << 30):0} GB");
 
     /// <summary>ES-DE and RetroArch in the places EmuDeck and the installers use (AppData\Roaming\EmuDeck, Emulation\tools, Program Files...).</summary>
     private static List<FbEntry> FindPrograms()
@@ -274,6 +284,11 @@ public partial class MainWindow
         switch (entry.Kind)
         {
             case "folder": _ = ShowFolderAsync(entry.Path, null); break;
+            case "drive":
+                var chosen = _fbPick;
+                CloseFileBrowser();
+                chosen?.Invoke(entry.Path);
+                break;
             case "dialog": CloseFileBrowser(); AddGameWithDialog(); break;
             case "here" or "exe" when _fbMode != "game":
                 var pick = _fbPick;

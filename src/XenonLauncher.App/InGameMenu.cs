@@ -61,10 +61,20 @@ internal sealed class InGameMenu : Window
 
         var root = new Grid();
 
-        // the game's own art, dimmed: the screen keeps its look but the menu reads well
-        var art = card.Wide ?? card.Cover;
-        if (art is not null && !isApp)
-            root.Children.Add(new Image { Source = art, Stretch = Stretch.UniformToFill, Opacity = 0.5, IsHitTestVisible = false });
+        // An opaque dark base: the frozen picture of the game never shows behind the menu (a console shows the game's art there, not the last frame).
+        root.Children.Add(new System.Windows.Shapes.Rectangle { Fill = Rgb(0xFF, 0x05, 0x07, 0x0B), IsHitTestVisible = false });
+        // the game's wallpaper, faded: it loads a moment later when it was not in memory (the card tells when it arrives)
+        if (!isApp)
+        {
+            var wallpaper = new Image { Stretch = Stretch.UniformToFill, Opacity = 0.62, IsHitTestVisible = false };
+            void SetArt() => wallpaper.Source = card.HeroArt ?? card.Wide ?? card.Cover;
+            SetArt();
+            card.EnsureWideLoaded();
+            System.ComponentModel.PropertyChangedEventHandler changed = (_, _) => Dispatcher.BeginInvoke(new Action(SetArt));
+            card.PropertyChanged += changed;
+            Closed += (_, _) => card.PropertyChanged -= changed;
+            root.Children.Add(wallpaper);
+        }
         root.Children.Add(new System.Windows.Shapes.Rectangle
         {
             IsHitTestVisible = false,

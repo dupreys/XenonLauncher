@@ -19,7 +19,7 @@ public partial class MainWindow : Window
     private static readonly string[] SortNames = { "Jogado pela última vez", "Alfabética", "Tamanho em disco" };
     private static readonly (string Source, string Label)[] Filters =
     {
-        ("", "Todas as lojas"), ("Steam", "Steam"), ("Epic", "Epic Games Store"), ("GOG", "GOG"), ("Manual", "Adicionados por mim"), ("Emulator", "Emulados"),
+        ("", "Todas as lojas"), ("Steam", "Steam"), ("Epic", "Epic Games Store"), ("GOG", "GOG"), ("Manual", "Adicionados por mim"), ("Emulator", "Emuladores"),
     };
 
     private readonly LibraryService _library = new();
@@ -39,10 +39,13 @@ public partial class MainWindow : Window
     private bool _refreshing;
     private GameCard? _hero;
     private GameCard? _focused;
+    private FocusGlide _glide = null!;
+    private Style? _gameTileStyle, _shelfTileStyle;
 
     public MainWindow()
     {
         InitializeComponent();
+        _glide = new FocusGlide(GlideLayer, Root) { Smooth = Cfg.NavEffects };
         // The game page always fills the screen with the wallpaper (UniformToFill), like the Home: no Wallpaper.Attach here.
         PrepareFullscreen();
         PrepareSplash();
@@ -53,8 +56,9 @@ public partial class MainWindow : Window
         PadBringIntoView(FriendsContent);
         PadBringIntoView(AchContent);
         // on the Home the X hint depends on the tile under the focus (Fechar jogo / Favoritar)
-        AddHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, _) =>
+        AddHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) =>
         {
+            GlideTo(e.NewFocus);
             if (_page == "Home") Dispatcher.BeginInvoke(new Action(ShowHints), DispatcherPriority.Background);
         }), true);
         AppsPanel.RequestBringIntoView += (_, e) => e.Handled = true;
@@ -67,6 +71,23 @@ public partial class MainWindow : Window
         _pad.ComboHeld += OnInGameCombo;
         DiagLog.SetContext(() => $"página {_page}, visual {Cfg.HomeLook}, jogo em foco {_focused?.Name ?? "-"}, jogos abertos {_runs.Count}, menu do jogo {(_igOverlay is not null || InGameOpen ? "aberto" : "fechado")}");
         DiagLog.Apply(Cfg.Diagnostics);
+    }
+
+    /// <summary>The covers (library grid, Home rows, Estante) share one ring that glides to the tile in focus; anything else in focus hides it.</summary>
+    private void GlideTo(object? focus)
+    {
+        _gameTileStyle ??= TryFindResource("GameTile") as Style;
+        _shelfTileStyle ??= TryFindResource("ShelfTile") as Style;
+        if (focus is Button button && button.Template?.FindName("Frame", button) is Border frame)
+        {
+            var shelf = ReferenceEquals(button.Style, _shelfTileStyle);
+            if (shelf || ReferenceEquals(button.Style, _gameTileStyle))
+            {
+                _glide.Follow(frame, shelf ? Brushes.White : (Brush)FindResource("Ring"));
+                return;
+            }
+        }
+        _glide.Hide();
     }
 
     /// <summary>When a card is scrolled into view, also bring the space around it, so the zoomed focus ring is not cut by the edge.</summary>
@@ -161,6 +182,7 @@ public partial class MainWindow : Window
         CloseDetails(false);
         CloseSettings(false);
         var previousTab = _tab;
+        var previousPage = _page;
         if (page == "Search") { if (_tab != "Search") _tabBeforeSearch = _tab; _tab = "Search"; page = "Library"; }
         else if (_tab == "Search") _tab = _tabBeforeSearch;
         var changed = _page != page || previousTab != _tab;
@@ -177,8 +199,15 @@ public partial class MainWindow : Window
         NavFriends.IsChecked = page == "Friends";
         NavAch.IsChecked = page == "Achievements";
         if (page == "Library") ApplyLibraryView();
+        else if (previousPage == "Library") Dispatcher.BeginInvoke(new Action(ReleaseLibraryImages), DispatcherPriority.ApplicationIdle);
+        ImageLoader.ReclaimSoon(true); // a moment after the page is shown: collect and give back what the previous page used
+        if (page == "Home")
+            foreach (var list in new[] { NextList.ItemsSource, RecentRow.ItemsSource })
+                if (list is System.Collections.IEnumerable items) foreach (var item in items) if (item is GameCard c) c.EnsureCoverLoaded();
         if (changed)
-            Motion.Enter(page switch { "Home" => HomePage, "Library" => LibraryPage, "Store" => StorePage, "Achievements" => AchPage, _ => FriendsPage }, 16, 300, fade: false);
+        {
+            Motion.Enter(page switch { "Home" => HomePage, "Library" => LibraryPage, "Store" => StorePage, "Achievements" => AchPage, _ => (UIElement)FriendsPage }, 16, 300, fade: false);
+        }
         if (page == "Store") _ = ShowStoreAsync();
         if (page == "Friends") _ = ShowFriendsAsync();
         if (page == "Achievements") ShowAchievementsPage();
@@ -521,8 +550,61 @@ public partial class MainWindow : Window
         foreach (var card in _gridAll.Skip(_gridItems.Count).Take(GridChunk)) _gridItems.Add(card);
     }
 
+    private DispatcherTimer? _trimTimer;
+
+    /// <summary>Scrolling a long library: the covers far from the screen are released and the ones coming close are loaded again, so the memory stays flat.</summary>
+    private void ScheduleGridTrim()
+    {
+        if (_trimTimer is null)
+        {
+            _trimTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            _trimTimer.Tick += (_, _) => { _trimTimer!.Stop(); TrimGridImages(); };
+        }
+        _trimTimer.Stop();
+        _trimTimer.Start();
+    }
+
+    private void TrimGridImages()
+    {
+        if (_page != "Library" || LibraryGrid.Visibility != Visibility.Visible || LibraryScroll.ViewportHeight <= 0) return;
+        var height = LibraryScroll.ViewportHeight;
+        // the games that other places show (Home rows, hero, the open game page) keep their pictures
+        var keep = new HashSet<GameCard>();
+        foreach (var list in new[] { NextList.ItemsSource, RecentRow.ItemsSource })
+            if (list is System.Collections.IEnumerable items) foreach (var item in items) if (item is GameCard c) keep.Add(c);
+        if (_hero is not null) keep.Add(_hero);
+        if (_detail is not null) keep.Add(_detail);
+        if (_focused is not null) keep.Add(_focused);
+        var near = new HashSet<GameCard>();
+        foreach (var item in LibraryGrid.Items)
+        {
+            if (item is not GameCard card || LibraryGrid.ItemContainerGenerator.ContainerFromItem(card) is not FrameworkElement box || !box.IsLoaded) continue;
+            double top;
+            try { top = box.TransformToAncestor(LibraryScroll).Transform(new Point(0, 0)).Y; }
+            catch (InvalidOperationException) { continue; }
+            if (top > -height * 1.5 && top < height * 2.5) { near.Add(card); card.EnsureCoverLoaded(false); }
+            else if (!keep.Contains(card)) card.ReleaseImages();
+        }
+        // the games of the other tabs (or no longer in the grid) have nothing to show here
+        foreach (var card in _all) if (!near.Contains(card) && !keep.Contains(card)) card.ReleaseImages();
+        ImageLoader.ReclaimSoon();
+    }
+
+    /// <summary>After leaving the Library, the covers of its games are let go (they load again, a few at a time, when it is opened).</summary>
+    private void ReleaseLibraryImages()
+    {
+        var keep = new HashSet<GameCard>();
+        foreach (var list in new[] { NextList.ItemsSource, RecentRow.ItemsSource })
+            if (list is System.Collections.IEnumerable items) foreach (var item in items) if (item is GameCard c) keep.Add(c);
+        if (_hero is not null) keep.Add(_hero);
+        if (_detail is not null) keep.Add(_detail);
+        foreach (var card in _all) if (!keep.Contains(card)) card.ReleaseImages();
+        ImageLoader.ReclaimSoon();
+    }
+
     private void OnLibraryScroll(object sender, ScrollChangedEventArgs e)
     {
+        if (e.VerticalChange != 0) ScheduleGridTrim();
         if (e.VerticalChange == 0 || _gridItems.Count >= _gridAll.Count) return;
         if (LibraryScroll.VerticalOffset + LibraryScroll.ViewportHeight > LibraryScroll.ExtentHeight - 700)
             foreach (var card in _gridAll.Skip(_gridItems.Count).Take(GridChunk)) _gridItems.Add(card);
@@ -602,7 +684,7 @@ public partial class MainWindow : Window
 
     private void OnCardLoaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: GameCard card }) card.EnsureCoverLoaded();
+        if (sender is FrameworkElement { DataContext: GameCard card } tile) card.EnsureCoverLoaded(!tile.IsDescendantOf(LibraryGrid));
         if (Cfg.HomeLook == "Carousel") Dispatcher.BeginInvoke(new Action(() => UpdateCarouselTilt(_focused)), DispatcherPriority.Loaded);
     }
 
@@ -622,8 +704,8 @@ public partial class MainWindow : Window
             var bottom = top + item.ActualHeight;
             const double padTop = 44, padBottom = 100; // the button hints sit over the bottom edge
             var height = LibraryScroll.ViewportHeight;
-            if (top < padTop) LibraryScroll.ScrollToVerticalOffset(Math.Max(0, LibraryScroll.VerticalOffset + top - padTop));
-            else if (bottom > height - padBottom) LibraryScroll.ScrollToVerticalOffset(LibraryScroll.VerticalOffset + bottom - (height - padBottom));
+            if (top < padTop) SmoothScroll.Vertical(LibraryScroll, LibraryScroll.VerticalOffset + top - padTop);
+            else if (bottom > height - padBottom) SmoothScroll.Vertical(LibraryScroll, LibraryScroll.VerticalOffset + bottom - (height - padBottom));
             return;
         }
         var scroll = item.IsDescendantOf(RecentRow) ? RecentScroll : item.IsDescendantOf(GalleryRow) ? GalleryScroll : null;
@@ -633,13 +715,20 @@ public partial class MainWindow : Window
         var right = left + item.ActualWidth;
         if (Cfg.HomeLook == "Carousel" && ReferenceEquals(scroll, RecentScroll)) // Galeria: the game in focus stays in the middle
         {
-            scroll.ScrollToHorizontalOffset(Math.Max(0, scroll.HorizontalOffset + left + item.ActualWidth / 2 - scroll.ViewportWidth / 2));
+            SmoothScroll.Horizontal(scroll, scroll.HorizontalOffset + left + item.ActualWidth / 2 - scroll.ViewportWidth / 2, 340);
             return;
         }
-        const double pad = 50;
+        var shelfRow = Cfg.HomeLook == "Shelf" && ReferenceEquals(scroll, RecentScroll);
+        var pad = shelfRow ? 96.0 : 50.0; // Estante: the cover in focus grows, so it needs more room to each side
         var view = scroll.ViewportWidth;
-        if (left < pad) scroll.ScrollToHorizontalOffset(Math.Max(0, scroll.HorizontalOffset + left - pad));
-        else if (right > view - pad) scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset + right - (view - pad));
+        if (shelfRow && RecentRow.Items.Count > 0) // the first and the last game: all the way to the end, where the margins of the row give them room
+        {
+            var idx = RecentRow.Items.IndexOf(item.DataContext);
+            if (idx == 0) { SmoothScroll.Horizontal(scroll, 0); return; }
+            if (idx == RecentRow.Items.Count - 1) { SmoothScroll.Horizontal(scroll, scroll.ScrollableWidth); return; }
+        }
+        if (left < pad) SmoothScroll.Horizontal(scroll, scroll.HorizontalOffset + left - pad);
+        else if (right > view - pad) SmoothScroll.Horizontal(scroll, scroll.HorizontalOffset + right - (view - pad));
     }
 
     private void OnHeroClick(object sender, RoutedEventArgs e)
@@ -746,13 +835,15 @@ public partial class MainWindow : Window
         if (LaunchOpen) { CancelLaunch(); return; }
         Sfx.Play("back");
         if (OskOpen) { CloseOsk(); return; }
+        if (_panel == "Media" && _media is not null && _media.Back()) return;
         if (_panel is not null) { ClosePanel(); return; }
         if (GameOptions.Visibility == Visibility.Visible) { CloseGameOptions(); return; }
         if (SettingsPage.Visibility == Visibility.Visible)
         {
             if (_langOpen) { _langOpen = false; Rebuild(0); return; }
             if (_hideOpen) { _hideOpen = false; Rebuild(0); return; }
-            if (_emuView is { } ev) { _emuView = ev.StartsWith("esde:", StringComparison.Ordinal) ? "emu:" + ev[5..] : ev.StartsWith("plat:", StringComparison.Ordinal) ? "plats" : null; Rebuild(0); return; }
+            if (AcctBack()) return;
+            if (_emuView is { } ev) { _emuView = ev.StartsWith("esde:", StringComparison.Ordinal) ? "emu:" + ev[5..] : ev.StartsWith("plat:", StringComparison.Ordinal) ? "plats" : ev.StartsWith("gfx:", StringComparison.Ordinal) ? "emu:" + ev[4..] : null; Rebuild(0); return; }
             if (_modesOpen) { _modesOpen = false; Rebuild(0); return; }
             if (_storageDrive is not null) { _storageDrive = null; Rebuild(0); return; }
             CloseSettings();
@@ -927,6 +1018,7 @@ public partial class MainWindow : Window
                 return; // nothing else reacts while the count runs
             }
             if (OskOpen && HandleOskButton(button)) return;
+            if (_panel == "Media" && _media is not null && _media.HandlePad(button)) return;
             switch (button)
             {
                 case GamepadButton.Up: Move(FocusNavigationDirection.Up); break;

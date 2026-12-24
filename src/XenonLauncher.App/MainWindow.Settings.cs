@@ -183,7 +183,8 @@ public partial class MainWindow
 
     private void OnSectionFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e)
     {
-        if (sender is ToggleButton { Tag: string tag } && tag != _section) SelectSection(tag);
+        if (sender is not ToggleButton { Tag: string tag }) return;
+        if (tag != _section) SelectSection(tag); else ShowSectionInfo(tag);
     }
 
     private void SelectSection(string tag)
@@ -192,6 +193,7 @@ public partial class MainWindow
         _langOpen = false;
         _hideOpen = false;
         _emuView = null;
+        _acctView = null;
         _modesOpen = false;
         _storageDrive = null;
         SecGeneral.IsChecked = tag == "General";
@@ -199,16 +201,20 @@ public partial class MainWindow
         SecGames.IsChecked = tag == "Games";
         SecEmu.IsChecked = tag == "Emulators";
         SecIntegrations.IsChecked = tag == "Integrations";
+        SecStorage.IsChecked = tag == "Storage";
         SecSystem.IsChecked = tag == "System";
-        SetTitle.Text = tag switch { "General" => "Geral", "Look" => "Aparência", "Games" => "Jogos", "Emulators" => "Emuladores", "Integrations" => "Contas", _ => "Sistema" };
+        SetTitle.Text = XenonLauncher.Core.AppTexts.T(SectionName(tag));
         SetScroll.ScrollToTop();
         BuildRows();
+        ShowSectionInfo(tag);
     }
 
     private void FocusRow(int index)
     {
         if (SetRows.Children.Count == 0) return;
-        var row = SetRows.Children[Math.Clamp(index, 0, SetRows.Children.Count - 1)] as UIElement;
+        index = Math.Clamp(index, 0, SetRows.Children.Count - 1);
+        // a heading cannot take the focus: use the next row (or the one before when there is none after it)
+        var row = SetRows.Children.OfType<Button>().FirstOrDefault(b => SetRows.Children.IndexOf(b) >= index) ?? SetRows.Children.OfType<Button>().LastOrDefault();
         row?.Focus();
     }
 
@@ -223,6 +229,8 @@ public partial class MainWindow
     private void BuildRows()
     {
         SetRows.Children.Clear();
+        _rowInfo.Clear();
+        SetInfo.Visibility = Visibility.Visible;
         switch (_section)
         {
             case "General": BuildGeneral(); break;
@@ -230,26 +238,36 @@ public partial class MainWindow
             case "Games": BuildGames(); break;
             case "Emulators": BuildEmulators(); break;
             case "Integrations": BuildIntegrations(); break;
+            case "Storage": BuildStorage(); break;
             default: BuildSystem(); break;
         }
         Translator.Refresh(SetRows); // at once, so no text shows in Portuguese first
     }
 
     /// <summary>One row: title, optional second line, something on the right, and what a press does.</summary>
-    private void AddRow(string title, string? sub, UIElement? right, Action? click)
+    private void AddRow(string title, string? sub, UIElement? right, Action? click, string? icon = null)
     {
         var index = SetRows.Children.Count;
+        var compact = _section == "Integrations" || (sub is not null && sub.Length > 64); // long explanations go to the panel on the right (Contas: all of them)
+        icon ??= _langOpen || _modesOpen ? null : RowIcon(title);
         var grid = new Grid();
+        if (icon is not null)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58) });
+            grid.Children.Add(new TextBlock { Text = icon, FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 28, Foreground = (Brush)FindResource("TextSoft"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left });
+        }
+        var first = icon is not null ? 1 : 0;
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(texts, first);
         texts.Children.Add(new TextBlock { Text = XenonLauncher.Core.AppTexts.T(title), FontSize = 26, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-        if (!string.IsNullOrEmpty(sub))
+        if (!string.IsNullOrEmpty(sub) && !compact)
             texts.Children.Add(new TextBlock { Text = XenonLauncher.Core.AppTexts.T(sub), FontSize = 19, Foreground = (Brush)FindResource("TextMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
         grid.Children.Add(texts);
         if (right is not null)
         {
-            Grid.SetColumn((FrameworkElement)right, 1);
+            Grid.SetColumn((FrameworkElement)right, first + 1);
             ((FrameworkElement)right).Margin = new Thickness(24, 0, 4, 0);
             ((FrameworkElement)right).VerticalAlignment = VerticalAlignment.Center;
             grid.Children.Add(right);
@@ -257,12 +275,90 @@ public partial class MainWindow
 
         var button = new Button { Style = (Style)FindResource("SettingRow"), Content = grid, Focusable = click is not null || true };
         button.Click += (_, _) => { _rowIndex = index; click?.Invoke(); };
+        _rowInfo[button] = (title, sub, icon, right is null ? null : OnlyReadable(FirstText(right)));
         button.GotKeyboardFocus += (_, _) =>
         {
             // keep the focused row inside the visible part of the list
             button.BringIntoView();
+            ShowRowInfo(button);
         };
         SetRows.Children.Add(button);
+    }
+
+    private readonly Dictionary<Button, (string Title, string? Sub, string? Icon, string? Value)> _rowInfo = new();
+
+    private static string? FirstText(UIElement element) => element switch
+    {
+        TextBlock t => t.Text,
+        Panel p => p.Children.OfType<TextBlock>().FirstOrDefault(t => t.FontFamily.Source != "Segoe MDL2 Assets")?.Text,
+        _ => null,
+    };
+
+    /// <summary>The panel on the right of Contas: what the focused row is and what it does.</summary>
+    /// <summary>The value of a row for the side panel: icon glyphs (private-use characters) are not text and are left out.</summary>
+    private static string? OnlyReadable(string? text) => string.IsNullOrWhiteSpace(text) || text.Any(c => c is >= '\uE000' and <= '\uF8FF') ? null : text;
+
+    private void ShowRowInfo(Button row)
+    {
+        if (!_rowInfo.TryGetValue(row, out var info)) return;
+        var path = XenonLauncher.Core.AppTexts.T(SectionName(_section));
+        if (_section == "Integrations" && _acctView is not null) path += " › " + XenonLauncher.Core.AppTexts.T(AcctTitle());
+        SetInfoPath.Text = path;
+        SetInfoList.Visibility = Visibility.Collapsed;
+        SetInfoIcon.Text = info.Icon ?? "";
+        SetInfoIcon.Visibility = info.Icon is null ? Visibility.Collapsed : Visibility.Visible;
+        SetInfoTitle.Text = XenonLauncher.Core.AppTexts.T(info.Title);
+        SetInfoBody.Text = string.IsNullOrEmpty(info.Sub) ? "" : XenonLauncher.Core.AppTexts.T(info.Sub);
+        SetInfoBody.Visibility = string.IsNullOrEmpty(info.Sub) ? Visibility.Collapsed : Visibility.Visible;
+        SetInfoValue.Text = info.Value is null ? "" : XenonLauncher.Core.AppTexts.T(info.Value);
+        SetInfoValue.Visibility = string.IsNullOrEmpty(info.Value) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static string SectionName(string tag) => tag switch { "General" => "Geral", "Look" => "Aparência", "Games" => "Jogos", "Emulators" => "Emuladores", "Integrations" => "Contas", "Storage" => "Armazenamento", _ => "Sistema" };
+
+    private static string SectionIcon(string tag) => tag switch { "General" => "\uE80F", "Look" => "\uE790", "Games" => "\uE7FC", "Emulators" => "\uE7F4", "Integrations" => "\uE77B", "Storage" => "\uEDA2", _ => "\uE713" };
+
+    private static string SectionAbout(string tag) => tag switch
+    {
+        "General" => "O dia a dia do launcher: idioma, modo de início, ordem da biblioteca, relógio, dicas dos botões e sons.",
+        "Look" => "O visual do launcher: tela inicial, escala da interface, cor de destaque e quais páginas e abas aparecem.",
+        "Games" => "Como os jogos abrem e se comportam: menu dentro do jogo, Quick Resume, overlay de desempenho e pop-ups de conquista.",
+        "Emulators" => "Os seus emuladores e as pastas de ROMs de cada plataforma, para jogar os clássicos pelo launcher.",
+        "Integrations" => "As suas contas (Steam, Epic, GOG e RetroAchievements) e as chaves de API.",
+        "Storage" => "Os seus discos: espaço livre, quanto os jogos ocupam e quais jogos estão em cada um.",
+        _ => "Tela, energia, atualizações, diagnóstico e os dados do XenonLauncher.",
+    };
+
+    /// <summary>The panel while a section of the left menu is selected: what is inside it (the options are listed from the rows just built).</summary>
+    private void ShowSectionInfo(string tag)
+    {
+        SetInfoPath.Text = XenonLauncher.Core.AppTexts.T("Ajustes");
+        SetInfoIcon.Text = SectionIcon(tag);
+        SetInfoIcon.Visibility = Visibility.Visible;
+        SetInfoTitle.Text = XenonLauncher.Core.AppTexts.T(SectionName(tag));
+        SetInfoBody.Text = XenonLauncher.Core.AppTexts.T(SectionAbout(tag));
+        SetInfoBody.Visibility = Visibility.Visible;
+        SetInfoValue.Visibility = Visibility.Collapsed;
+        var names = SetRows.Children.OfType<Button>().Select(b => _rowInfo.TryGetValue(b, out var i) ? i.Title : null).OfType<string>().Where(t => t != "Voltar").Take(9).ToList();
+        SetInfoList.Text = string.Join("\n", names.Select(n => "•  " + XenonLauncher.Core.AppTexts.T(n)));
+        SetInfoList.Visibility = names.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>An icon for a row of the settings, picked from its title.</summary>
+    private string RowIcon(string title)
+    {
+        var t = title.ToLowerInvariant();
+        (string Key, string Glyph)[] map =
+        {
+            ("resolu", "\uE7F4"), ("disco", "\uEDA2"), ("cartão", "\uEDA2"), ("dormir", "\uE708"), ("suspen", "\uE708"), ("pasta", "\uE838"), ("rom", "\uE838"), ("cache", "\uE74D"), ("remover", "\uE74D"), ("limpar", "\uE74D"),
+            ("xbox", "\uE7FC"), ("diagn", "\uE9D9"), ("atualiz", "\uE895"), ("versão", "\uE946"), ("novidades", "\uE946"), ("informa", "\uE946"), ("estado", "\uE946"), ("idioma", "\uE774"),
+            ("iniciar", "\uE7F4"), ("modo", "\uE7F4"), ("ordem", "\uE8CB"), ("ocult", "\uE7B3"), ("relógio", "\uE823"), ("dica", "\uE897"), ("sons", "\uE767"), ("volume", "\uE767"),
+            ("cor ", "\uE790"), ("visual", "\uE790"), ("escala", "\uE740"), ("tamanho", "\uE740"), ("posição", "\uE7C9"), ("overlay", "\uE9D2"), ("fps", "\uE9D2"), ("memória", "\uE9D2"),
+            ("quick resume", "\uE768"), ("abertos", "\uE768"), ("testar", "\uE768"), ("menu", "\uE765"), ("atalho", "\uE765"), ("pop-up", "\uE734"), ("conquista", "\uE734"), ("emulador", "\uE7FC"),
+            ("núcleo", "\uE7FC"), ("plataforma", "\uE7FC"), ("jogos", "\uE7FC"), ("adicionar", "\uE710"), ("voltar", "\uE72B"), ("argumentos", "\uE756"), ("abre", "\uE8A7"), ("aba ", "\uE8A5"), ("página", "\uE8A5"),
+        };
+        foreach (var (key, glyph) in map) if (t.Contains(key, StringComparison.Ordinal)) return glyph;
+        return SectionIcon(_section);
     }
 
     private static UIElement Switch(bool on)
@@ -293,14 +389,21 @@ public partial class MainWindow
             after?.Invoke();
             Rebuild(_rowIndex);
         });
+        if (SetRows.Children[^1] is Button last && _rowInfo.TryGetValue(last, out var info)) _rowInfo[last] = info with { Value = get() ? "Ligado" : "Desligado" };
     }
 
     // ---- System ---------------------------------------------------------------------------------------------------------
 
+    private void BuildStorage()
+    {
+        if (_storageDrive is not null) { BuildStorageDrive(); return; }
+        BuildStorageRows();
+        if (SetRows.Children.Count == 0) AddRow("Nenhum disco encontrado", "O Windows não mostrou nenhum disco para o launcher ler.", null, null);
+    }
+
     private void BuildSystem()
     {
         if (_modesOpen) { BuildModeList(); return; }
-        if (_storageDrive is not null) { BuildStorageDrive(); return; }
         if (DisplayModes.List().Count > 1)
             AddRow("Resolução da tela", "Muda a resolução e a taxa de atualização do monitor principal. Você tem 15 segundos para confirmar; sem resposta, volta ao que era.", Text(DisplayModes.Current()?.ToString() ?? ""), () =>
             {
@@ -308,7 +411,6 @@ public partial class MainWindow
                 var all = DisplayModes.List();
                 Rebuild(Math.Max(0, all.FindIndex(m => m == DisplayModes.Current())));
             });
-        BuildStorageRows();
         AddRow("Dormir ao ficar parado (na bateria)", "Sem mexer no controle, teclado ou mouse por esse tempo, o PC dorme sozinho. Um aviso de 30 segundos aparece antes, e qualquer botão cancela. Os jogos abertos são pausados antes, se \"Pausar jogos ao dormir\" estiver ligado.", Text(IdleChoiceName(Cfg.IdleSleepBattery)), () => { Cfg.IdleSleepBattery = NextIdleChoice(Cfg.IdleSleepBattery); App.Store.Save(Cfg); Rebuild(_rowIndex); });
         AddRow("Dormir ao ficar parado (na tomada)", "O mesmo, quando o PC está ligado na tomada. Um vídeo ou outro programa que peça para manter a tela ligada impede o sono (menos com um jogo aberto).", Text(IdleChoiceName(Cfg.IdleSleepPlugged)), () => { Cfg.IdleSleepPlugged = NextIdleChoice(Cfg.IdleSleepPlugged); App.Store.Save(Cfg); Rebuild(_rowIndex); });
         AddRow("Abrir a pasta de dados", "Configurações, notificações e imagens do XenonLauncher.", Glyph(""), () =>
@@ -407,7 +509,7 @@ public partial class MainWindow
     }
 
     private static readonly (string Key, string Name)[] MenuPages = { ("Search", "Pesquisar"), ("Store", "Loja"), ("Friends", "Amigos"), ("Achievements", "Conquistas") };
-    private static readonly (string Key, string Name)[] LibraryTabs = { ("Recent", "Recentes"), ("Favorites", "Favoritos"), ("Steam", "Steam"), ("Epic", "Epic"), ("GOG", "GOG"), ("Manual", "Manual"), ("Emulator", "Emulados"), ("Apps", "Apps") };
+    private static readonly (string Key, string Name)[] LibraryTabs = { ("Recent", "Recentes"), ("Favorites", "Favoritos"), ("Steam", "Steam"), ("Epic", "Epic"), ("GOG", "GOG"), ("Manual", "Manual"), ("Emulator", "Emuladores"), ("Apps", "Apps") };
 
     private bool PageHidden(string key) => Cfg.HiddenPages.Contains(key);
 
@@ -477,6 +579,7 @@ public partial class MainWindow
         var hiddenCount = Cfg.HiddenPages.Count + Cfg.HiddenTabs.Count;
         AddRow("Ocultar páginas e abas", "Escolha o que sai do menu e da Biblioteca. LB/RB e LT/RT pulam o que estiver escondido.",
             Text(hiddenCount == 0 ? "Nenhuma" : hiddenCount + " " + XenonLauncher.Core.AppTexts.T(hiddenCount == 1 ? "oculta" : "ocultas")), () => { _hideOpen = true; Rebuild(0); });
+        Toggle("Efeitos de navegação", "O anel de foco desliza de capa em capa e as páginas entram pelo lado de onde você vem. Desligue se o launcher ficar pesado no seu PC.", () => Cfg.NavEffects, v => Cfg.NavEffects = v, () => { _glide.Smooth = Cfg.NavEffects; });
         Toggle("Mostrar o relógio", "Horário no canto superior direito.", () => Cfg.ShowClock, v => Cfg.ShowClock = v, ApplyLook);
         if (Cfg.ShowClock)
             Toggle("Relógio de 12 horas", "Mostra o horário como 3:20 PM em vez de 15:20.", () => Cfg.Clock12Hour, v => Cfg.Clock12Hour = v, UpdateClock);
@@ -541,7 +644,7 @@ public partial class MainWindow
                     Rebuild(_rowIndex);
                 });
         }
-        Toggle("Pop-ups de conquista", "Quando você desbloqueia uma conquista num jogo da Steam ou da Epic, um aviso com a imagem, o nome e a descrição aparece por cima do jogo.", () => Cfg.AchievementPopups, v => Cfg.AchievementPopups = v);
+        Toggle("Pop-ups de conquista", "Quando você desbloqueia uma conquista num jogo da Steam, da Epic ou emulado (RetroAchievements), um aviso com a imagem, o nome e a descrição aparece por cima do jogo.", () => Cfg.AchievementPopups, v => Cfg.AchievementPopups = v);
         if (Cfg.AchievementPopups)
         {
             AddRow("Posição do pop-up", null, Text(NameOf(PopupPositions, Cfg.AchievementPopupPos)), () => { Cfg.AchievementPopupPos = Next(PopupPositions, Cfg.AchievementPopupPos); App.Store.Save(Cfg); Rebuild(_rowIndex); });
@@ -550,85 +653,6 @@ public partial class MainWindow
     }
 
     // ---- Integrations ----------------------------------------------------------------------------------------------------
-
-    private void BuildIntegrations()
-    {
-        // Steam
-        AddRow("Steam", "Conta detectada no cliente Steam deste computador.", Text(_profile.SteamId is null ? "Não encontrada" : _profile.Name), null);
-        KeyRows("Chave da API da Steam", "Opcional: melhora a lista de jogos da Steam.", "https://steamcommunity.com/dev/apikey",
-            () => Cfg.SteamWebApiKey, v => Cfg.SteamWebApiKey = v);
-
-        // SteamGridDB
-        KeyRows("Chave do SteamGridDB", "Capas melhores para Epic, GOG e jogos adicionados, e wallpapers 3840x1240 para todos os jogos.",
-            "https://www.steamgriddb.com/profile/preferences/api", () => Cfg.SteamGridDbApiKey, v =>
-            {
-                Cfg.SteamGridDbApiKey = v;
-                if (v is not null) _ = RefreshAsync(); // new key: look for the covers right away
-            });
-
-        // Epic
-        var epicOn = EpicTokens.FromJson(Cfg.EpicTokens) is { IsValid: true };
-        if (epicOn)
-        {
-            var count = Cfg.EpicLibrary.Count;
-            AddRow("Epic Games", "Conta conectada. Aperte A para sincronizar a biblioteca.", Text($"{Cfg.EpicAccountName ?? "Conectada"} · {count} jogos"), () => _ = SyncEpicAsync());
-            AddRow("Desconectar da Epic", null, null, () =>
-            {
-                Cfg.EpicTokens = null; Cfg.EpicAccountName = null; Cfg.EpicLibrary = new(); Cfg.EpicSyncedAt = null;
-                App.Store.Save(Cfg);
-                Say("Epic desconectada.");
-                Rebuild(_rowIndex);
-            });
-        }
-        else
-        {
-            AddRow("Entrar na Epic Games", "Login numa janela do launcher, com teclado para o controle. Sua senha nunca passa pelo launcher.", Glyph("\uE72A"), () => _ = EpicLoginAsync());
-            if (_epicBrowser)
-                AddRow("Colar o código da Epic", "Login aberto no navegador: copie a página inteira (Ctrl+A, Ctrl+C) e aperte aqui.", Glyph("\uE77F"), () => _ = SignInEpicAsync(EpicAccountClient.ExtractAuthCode(ReadClipboard())));
-        }
-
-        // GOG
-        var gogOn = GogTokens.FromJson(Cfg.GogTokens) is { IsValid: true };
-        if (gogOn)
-        {
-            AddRow("GOG", "Conta conectada. Aperte A para sincronizar a biblioteca.", Text($"{Cfg.GogAccountName ?? "Conectada"} · {Cfg.GogLibrary.Count} jogos"), () => _ = SyncGogAsync());
-            AddRow("Desconectar da GOG", null, null, () =>
-            {
-                Cfg.GogTokens = null; Cfg.GogAccountName = null; Cfg.GogLibrary = new(); Cfg.GogSyncedAt = null;
-                App.Store.Save(Cfg);
-                Say("GOG desconectada.");
-                Rebuild(_rowIndex);
-            });
-        }
-        else
-        {
-            AddRow("Entrar na GOG", "Login numa janela do launcher, com teclado para o controle. Sua senha nunca passa pelo launcher.", Glyph("\uE72A"), () => _ = GogLoginAsync());
-            if (_gogBrowser)
-                AddRow("Colar o endereço da GOG", "Login aberto no navegador: ao terminar, copie o endereço da página (Ctrl+L, Ctrl+C) e aperte aqui.", Glyph("\uE77F"), () => _ = SignInGogAsync(GogAccountClient.ExtractAuthCode(ReadClipboard())));
-        }
-    }
-
-    /// <summary>An API key in two rows: the key itself (A pastes the copied key; shows what is saved) and a link to the site that makes it. A third row removes it.</summary>
-    private void KeyRows(string title, string help, string url, Func<string?> get, Action<string?> set)
-    {
-        var key = get();
-        var masked = string.IsNullOrEmpty(key) ? null : "••••" + key[^Math.Min(4, key.Length)..];
-        var right = new StackPanel { Orientation = Orientation.Horizontal };
-        right.Children.Add(new TextBlock { Text = masked ?? "Não definida", FontSize = 22, Foreground = (Brush)FindResource("TextSoft"), Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center });
-        right.Children.Add(PasteLabel());
-        AddRow(title, help + (masked is null ? " Copie a chave e aperte A para colar." : " Salva neste computador; aperte A para colar outra."), right, () =>
-        {
-            var pasted = ReadClipboard();
-            if (pasted is null || !Regex.IsMatch(pasted, "^[A-Za-z0-9]{16,64}$")) { Say("Não achei uma chave copiada. Copie só a chave, sem espaços."); return; }
-            set(pasted);
-            App.Store.Save(Cfg);
-            Say("Chave colada e salva.");
-            Rebuild(_rowIndex);
-        });
-        AddRow("Abrir o site da chave", url.Replace("https://", ""), Glyph("\uE8A7"), () => OpenUrl(url));
-        if (masked is not null)
-            AddRow("Remover a chave", null, null, () => { set(null); App.Store.Save(Cfg); Say("Chave removida."); Rebuild(_rowIndex); });
-    }
 
     private UIElement PasteLabel() => Glyph("\uE77F");
 

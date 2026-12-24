@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -43,6 +43,28 @@ internal static class ChatWindows
         foreach (var (window, title) in now)
             if (!before.ContainsKey(window) && !title.Equals("Steam", StringComparison.OrdinalIgnoreCase)) return window;
         return IntPtr.Zero;
+    }
+
+    public static string Describe(IReadOnlyDictionary<IntPtr, string> windows) =>
+        windows.Count == 0 ? "nenhuma janela da Steam" : string.Join(" | ", windows.Select(w => $"\"{w.Value}\""));
+
+    /// <summary>The window in front when it belongs to the Steam client (Steam may show the chat in a window whose title has no friend name).</summary>
+    public static IntPtr ForegroundSteam(out string title)
+    {
+        title = "";
+        try
+        {
+            var window = GetForegroundWindow();
+            if (window == IntPtr.Zero) return IntPtr.Zero;
+            GetWindowThreadProcessId(window, out var pid);
+            using var process = Process.GetProcessById((int)pid);
+            if (!process.ProcessName.StartsWith("steam", StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero;
+            var text = new StringBuilder(256);
+            GetWindowText(window, text, text.Capacity);
+            title = text.ToString();
+            return window;
+        }
+        catch (Exception) { return IntPtr.Zero; }
     }
 
     public static bool Exists(IntPtr window) => IsWindow(window);

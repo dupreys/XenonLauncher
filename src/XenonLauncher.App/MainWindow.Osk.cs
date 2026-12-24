@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -16,11 +16,31 @@ public partial class MainWindow
         new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "⌫" },
         new[] { "q", "w", "e", "r", "t", "y", "u", "i", "o", "p" },
         new[] { "a", "s", "d", "f", "g", "h", "j", "k", "l", "ç" },
-        new[] { "⇧", "z", "x", "c", "v", "b", "n", "m", "-", "." },
-        new[] { "caps", "espaço", "limpar", "pronto" },
+        new[] { "⇧", "z", "x", "c", "v", "b", "n", "m", "-", ".", "_" },
+        new[] { "caps", "#@!", "espaço", "colar", "limpar", "pronto" },
     };
 
     private TextBox? _oskTarget;
+    private Action<string>? _oskDone; // set when the keyboard asks for a text on its own (an account name, a key): called with the text when "pronto" is pressed
+
+    /// <summary>Opens the launcher's keyboard to type a text that is not the search (the result goes to <paramref name="done"/>).</summary>
+    private void PromptText(string initial, Action<string> done, bool secret = false, string? label = null)
+    {
+        _oskDone = done;
+        _oskSecret = secret;
+        _oskLabel = label;
+        ShowOsk(new TextBox { Text = initial });
+    }
+    private string? _oskLabel; // what is being typed ("Senha", "Usuário"…): shown in the field while it is empty
+    private bool _oskSecret;  // a password: the typed text is shown as dots
+    private bool _oskSym;     // the symbols layer (!@#...)
+    private Button? _oskSymButton;
+    private static readonly Dictionary<string, string> OskSymbols = new()
+    {
+        ["q"] = "!", ["w"] = "@", ["e"] = "#", ["r"] = "$", ["t"] = "%", ["y"] = "^", ["u"] = "&", ["i"] = "*", ["o"] = "(", ["p"] = ")",
+        ["a"] = "-", ["s"] = "_", ["d"] = "=", ["f"] = "+", ["g"] = "[", ["h"] = "]", ["j"] = "{", ["k"] = "}", ["l"] = ";", ["ç"] = ":",
+        ["z"] = "'", ["x"] = "\"", ["c"] = "<", ["v"] = ">", ["b"] = ",", ["n"] = "/", ["m"] = "?", ["-"] = "\\", ["."] = "|", ["_"] = "~",
+    };
     private bool _oskShift;   // ⇧: only the next letter
     private bool _oskCaps;    // abc / ABC (or RT): every letter, until switched off
     private Button? _oskCapsButton;
@@ -35,6 +55,12 @@ public partial class MainWindow
         SearchBox.KeyDown += (_, e) =>
         {
             if (e.Key is Key.Enter or Key.Down) { ConfirmSearch(); e.Handled = true; }
+        };
+
+        // Ctrl+V pastes the copied text into the launcher's keyboard (long keys, passwords).
+        PreviewKeyDown += (_, e) =>
+        {
+            if (OskOpen && e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) != 0) { OskPaste(); e.Handled = true; }
         };
 
         // A real keyboard still works while the launcher's keyboard is open.
@@ -104,7 +130,7 @@ public partial class MainWindow
         foreach (var keys in OskLayout)
         {
             var row = new Grid();
-            var weights = keys.Select(k => k switch { "caps" => 2.0, "espaço" => 5.5, "limpar" or "pronto" => 2.0, "⌫" or "⇧" => 1.5, _ => 1.0 }).ToList();
+            var weights = keys.Select(k => k switch { "caps" => 2.0, "#@!" or "colar" => 1.6, "espaço" => 2.5, "limpar" or "pronto" => 1.8, "⌫" or "⇧" => 1.5, _ => 1.0 }).ToList();
             var side = (total - weights.Sum()) / 2;
             var column = 0;
             if (side > 0.01) { row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(side, GridUnitType.Star) }); column++; }
@@ -112,7 +138,8 @@ public partial class MainWindow
             {
                 var button = new Button { Style = (Style)FindResource("SearchKey"), Content = key, Tag = key };
                 if (key is "caps") _oskCapsButton = button;
-                if (key.Length == 1 && char.IsLetter(key[0])) _oskLetters.Add(button);
+                if (key is "#@!") _oskSymButton = button;
+                if (key.Length == 1 && (char.IsLetter(key[0]) || key is "-" or "." or "_")) _oskLetters.Add(button);
                 button.Click += OnOskKeyClick;
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(weights[column - (side > 0.01 ? 1 : 0)], GridUnitType.Star) });
                 Grid.SetColumn(button, column++);
@@ -131,8 +158,10 @@ public partial class MainWindow
         target.CaretIndex = target.Text.Length; // typing continues the text
         _oskShift = false;
         _oskCaps = false;
+        _oskSym = false;
         RefreshOskKeys();
-        OskText.Text = target.Text;
+        OskField.Visibility = _oskDone is not null ? Visibility.Visible : Visibility.Collapsed; // a typed account name or password is shown in a field above the keys
+        ShowOskText(target.Text);
         OskPanel.Visibility = Visibility.Visible;
         ShowHints();
         Dispatcher.BeginInvoke(new Action(() =>
@@ -148,6 +177,18 @@ public partial class MainWindow
         OskPanel.Visibility = Visibility.Collapsed;
         var target = _oskTarget;
         _oskTarget = null;
+        var done = _oskDone;
+        _oskDone = null;
+        _oskSecret = false;
+        _oskLabel = null;
+        OskField.Visibility = Visibility.Collapsed;
+        if (done is not null)
+        {
+            ShowHints();
+            if (confirm && target is not null) done(target.Text.Trim());
+            else FocusRow(_rowIndex);
+            return;
+        }
         if (target is not null)
         {
             if (confirm && ReferenceEquals(target, SearchBox)) { ConfirmSearch(); return; }
@@ -161,8 +202,9 @@ public partial class MainWindow
         foreach (var button in _oskLetters)
         {
             var letter = (string)button.Tag;
-            button.Content = _oskShift || _oskCaps ? letter.ToUpperInvariant() : letter;
+            button.Content = _oskSym && OskSymbols.TryGetValue(letter, out var symbol) ? symbol : _oskShift || _oskCaps ? letter.ToUpperInvariant() : letter;
         }
+        if (_oskSymButton is not null) _oskSymButton.Content = _oskSym ? "abc" : "#@!";
         if (_oskCapsButton is not null) _oskCapsButton.Content = _oskCaps ? "ABC" : "abc";
     }
 
@@ -175,13 +217,36 @@ public partial class MainWindow
             case "⇧": _oskShift = !_oskShift; RefreshOskKeys(); break;
             case "caps": _oskCaps = !_oskCaps; RefreshOskKeys(); break;
             case "espaço": OskType(" "); break;
-            case "limpar": if (_oskTarget is not null) { _oskTarget.Text = ""; OskText.Text = ""; } break;
+            case "limpar": if (_oskTarget is not null) { _oskTarget.Text = ""; ShowOskText(""); } break;
+            case "#@!": _oskSym = !_oskSym; RefreshOskKeys(); break;
+            case "colar": OskPaste(); break;
             case "pronto": CloseOsk(confirm: true); break;
             default:
-                OskType(_oskShift || _oskCaps ? key.ToUpperInvariant() : key);
+                OskType(_oskSym && OskSymbols.TryGetValue(key, out var symbolKey) ? symbolKey : _oskShift || _oskCaps ? key.ToUpperInvariant() : key);
                 if (_oskShift) { _oskShift = false; RefreshOskKeys(); }
                 break;
         }
+    }
+
+    private void ShowOskText(string text)
+    {
+        if (text.Length == 0)
+        {
+            // an empty field shows what it is for, dimmed
+            OskText.Text = XenonLauncher.Core.AppTexts.T(_oskLabel ?? (_oskSecret ? "Senha" : "Texto"));
+            OskText.Foreground = (Brush)FindResource("TextMuted");
+            return;
+        }
+        OskText.Foreground = Brushes.White;
+        OskText.Text = (_oskSecret ? new string('•', text.Length) : text) + "▏";
+    }
+
+    /// <summary>Types what is in the clipboard (one line) into the keyboard's text: for long keys and passwords.</summary>
+    private void OskPaste()
+    {
+        var text = ReadClipboard();
+        if (string.IsNullOrEmpty(text)) { Say("Não há nada copiado."); return; }
+        OskType(text.Split('\r', '\n')[0].Trim());
     }
 
     private void OskType(string text)
@@ -190,7 +255,7 @@ public partial class MainWindow
         box.SelectedText = text; // replaces the selection (the search starts fully selected) or inserts at the caret
         box.CaretIndex = box.SelectionStart + box.SelectionLength;
         box.SelectionLength = 0;
-        OskText.Text = box.Text;
+        ShowOskText(box.Text);
     }
 
     private void OskBackspace()
@@ -203,7 +268,7 @@ public partial class MainWindow
             box.Text = box.Text.Remove(at - 1, 1);
             box.CaretIndex = at - 1;
         }
-        OskText.Text = box.Text;
+        ShowOskText(box.Text);
     }
 
     /// <summary>Controller buttons while the keyboard is open. Returns true when the button was used.</summary>

@@ -555,46 +555,62 @@
                             <RadioButton x:Name="TabWish" GroupName="StoreTab" Tag="Wish" Content="Lista de desejos" Style="{StaticResource DTab}" Click="OnStoreTab"/>
                         </StackPanel>
                     </Grid>
-                    <!-- Conquistas: games on the left, the achievements of the chosen game on the right -->
+                    <!-- Conquistas: the overview (numbers, last and rarest achievements, a grid of games) and, after a click, the achievements of one game -->
                     <Grid x:Name="AchPage" Grid.Row="1" Visibility="Collapsed" Margin="12,4,12,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="300"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <ListBox x:Name="AchGames" Style="{StaticResource DList}" ItemContainerStyle="{StaticResource DRowItem}" SelectionChanged="OnAchGameChanged">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Height="48" Opacity="{Binding TileOpacity}" Background="Transparent">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="46"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Grid Width="34" Height="34" local:Round.Radius="6" Background="{DynamicResource DHover}" HorizontalAlignment="Left" Margin="6,0,0,0">
-                                            <Image Source="{Binding Thumb}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
-                                        </Grid>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0,8,0">
-                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Text="{Binding AchText}" FontSize="12" Foreground="{DynamicResource DTextSoft}"/>
-                                        </StackPanel>
+                        <ScrollViewer x:Name="AchOverview" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="4,0,12,16">
+                                <WrapPanel x:Name="AchStats"/>
+                                <WrapPanel Margin="-4,14,0,0">
+                                    <RadioButton GroupName="AchStore" Tag="All" Content="Todos" IsChecked="True" Style="{StaticResource DTab}" Click="OnAchStore"/>
+                                    <RadioButton GroupName="AchStore" Tag="Steam" Content="Steam" Style="{StaticResource DTab}" Click="OnAchStore"/>
+                                    <RadioButton GroupName="AchStore" Tag="Emulator" Content="Emuladores" Style="{StaticResource DTab}" Click="OnAchStore"/>
+                                    <Rectangle Width="1" Height="22" Margin="14,0,14,0" Fill="{DynamicResource DHover}"/>
+                                    <RadioButton GroupName="AchSort" Tag="Progress" Content="Progresso" IsChecked="True" Style="{StaticResource DTab}" Click="OnAchSort"/>
+                                    <RadioButton GroupName="AchSort" Tag="Count" Content="Mais conquistas" Style="{StaticResource DTab}" Click="OnAchSort"/>
+                                    <RadioButton GroupName="AchSort" Tag="Played" Content="Mais jogados" Style="{StaticResource DTab}" Click="OnAchSort"/>
+                                    <RadioButton GroupName="AchSort" Tag="Name" Content="Nome" Style="{StaticResource DTab}" Click="OnAchSort"/>
+                                </WrapPanel>
+                                <StackPanel x:Name="AchRecentBox" Visibility="Collapsed" Margin="0,18,0,0">
+                                    <TextBlock Text="Últimas conquistas" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <Grid>
+                                        <ScrollViewer x:Name="AchRecentScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                                            <StackPanel x:Name="AchRecent" Orientation="Horizontal" Margin="0,0,0,8"/>
+                                        </ScrollViewer>
+                                        <Button Content="‹" Tag="Recent|-1" Width="36" Height="56" FontSize="26" Padding="0,0,0,3" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,8" Background="#D0101010" Foreground="White" BorderThickness="0" Cursor="Hand" Click="OnAchScroll"/>
+                                        <Button Content="›" Tag="Recent|1" Width="36" Height="56" FontSize="26" Padding="0,0,0,3" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,8" Background="#D0101010" Foreground="White" BorderThickness="0" Cursor="Hand" Click="OnAchScroll"/>
                                     </Grid>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                        <Grid Grid.Column="1" Margin="16,0,4,0">
+                                </StackPanel>
+                                <StackPanel x:Name="AchRareBox" Visibility="Collapsed" Margin="0,10,0,0">
+                                    <TextBlock Text="Suas conquistas mais raras" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <Grid>
+                                        <ScrollViewer x:Name="AchRareScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                                            <StackPanel x:Name="AchRare" Orientation="Horizontal" Margin="0,0,0,8"/>
+                                        </ScrollViewer>
+                                        <Button Content="‹" Tag="Rare|-1" Width="36" Height="56" FontSize="26" Padding="0,0,0,3" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,8" Background="#D0101010" Foreground="White" BorderThickness="0" Cursor="Hand" Click="OnAchScroll"/>
+                                        <Button Content="›" Tag="Rare|1" Width="36" Height="56" FontSize="26" Padding="0,0,0,3" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,8" Background="#D0101010" Foreground="White" BorderThickness="0" Cursor="Hand" Click="OnAchScroll"/>
+                                    </Grid>
+                                </StackPanel>
+                                <TextBlock Text="Seus jogos" FontSize="16" FontWeight="SemiBold" Margin="0,18,0,10"/>
+                                <WrapPanel x:Name="AchTiles"/>
+                                <TextBlock x:Name="AchNone" Text="Nenhum jogo com conquistas por aqui." Foreground="{DynamicResource DTextSoft}" Visibility="Collapsed" Margin="0,8,0,0"/>
+                                <Button x:Name="AchMore" Content="Mostrar mais jogos" Style="{StaticResource DOutlineButton}" Width="230" Height="36" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="Collapsed" Click="OnAchMore"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <Grid x:Name="AchDetail" Visibility="Collapsed" Margin="4,0,4,0">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <TextBlock x:Name="AchEmpty" Grid.RowSpan="2" Text="Escolha um jogo para ver as conquistas." HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource DTextSoft}"/>
-                            <StackPanel x:Name="AchHeader" Grid.Row="0" Visibility="Collapsed" Margin="0,4,12,8">
-                                <TextBlock x:Name="AchTitle" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <StackPanel x:Name="AchHeader" Grid.Row="0" Margin="0,0,12,8">
+                                <Button Content="←  Voltar para os jogos" Style="{StaticResource DOutlineButton}" Width="230" Height="36" HorizontalAlignment="Left" Margin="0,0,0,12" Click="OnAchBack"/>
+                                <TextBlock x:Name="AchTitle" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock x:Name="AchSummary" Foreground="{DynamicResource DTextSoft}" Margin="0,2,0,8" TextWrapping="Wrap"/>
                                 <ProgressBar x:Name="AchBar" Style="{StaticResource DProgress}" Visibility="Collapsed"/>
                                 <StackPanel x:Name="AchFilters" Orientation="Horizontal" Margin="-4,10,0,0">
                                     <RadioButton x:Name="AchAll" GroupName="AchFilter" Tag="All" Content="Todas" IsChecked="True" Style="{StaticResource DTab}" Click="OnAchFilter"/>
                                     <RadioButton x:Name="AchDone" GroupName="AchFilter" Tag="Done" Content="Desbloqueadas" Style="{StaticResource DTab}" Click="OnAchFilter"/>
                                     <RadioButton x:Name="AchLocked" GroupName="AchFilter" Tag="Locked" Content="Bloqueadas" Style="{StaticResource DTab}" Click="OnAchFilter"/>
+                                    <RadioButton x:Name="AchRareTab" GroupName="AchFilter" Tag="Rare" Content="Raras" Style="{StaticResource DTab}" Click="OnAchFilter"/>
                                 </StackPanel>
                             </StackPanel>
                             <ScrollViewer x:Name="AchScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">

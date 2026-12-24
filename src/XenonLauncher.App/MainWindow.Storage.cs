@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -52,7 +52,7 @@ public partial class MainWindow
         }).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() =>
         {
             _measuring = false;
-            if (SettingsPage.Visibility == Visibility.Visible && _section == "System") Rebuild(_rowIndex);
+            if (SettingsPage.Visibility == Visibility.Visible && _section == "Storage") Rebuild(_rowIndex);
         })));
     }
 
@@ -99,6 +99,6 @@ public partial class MainWindow
             var size = GameSize(card);
             AddRow(card.Name, card.Game.Source, Text(size > 0 ? FormatBytes(size) : (_measuring ? "Medindo…" : "—")), null);
         }
-        AddRow("Voltar", "Volta para as opções de Sistema.", null, () => { _storageDrive = null; Rebuild(0); });
+        AddRow("Voltar", "Volta para a lista de discos.", null, () => { _storageDrive = null; Rebuild(0); });
     }
 }

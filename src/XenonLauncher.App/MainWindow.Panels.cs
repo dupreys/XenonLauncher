@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -98,12 +98,13 @@ public partial class MainWindow
         PowerPanel.Visibility = name == "Power" ? Visibility.Visible : Visibility.Collapsed;
         DownloadsPanel.Visibility = name == "Downloads" ? Visibility.Visible : Visibility.Collapsed;
         StatsPanel.Visibility = name == "Stats" ? Visibility.Visible : Visibility.Collapsed;
+        MediaPanel.Visibility = name == "Media" ? Visibility.Visible : Visibility.Collapsed;
         AudioPanel.Visibility = name == "Audio" ? Visibility.Visible : Visibility.Collapsed;
         NetworkPanel.Visibility = name == "Network" ? Visibility.Visible : Visibility.Collapsed;
         DesktopModeButton.Visibility = Visibility.Visible;
         DesktopModeButton.IsEnabled = ModeSwitch.Available; // in the Xbox mode it stays in place, dimmed and out of reach
         DesktopModeButton.Opacity = ModeSwitch.Available ? 1 : 0.4;
-        FrameworkElement opened = name switch { "Notes" => NotifPanel, "Power" => PowerPanel, "Audio" => AudioPanel, "Network" => NetworkPanel, "Stats" => StatsPanel, _ => DownloadsPanel };
+        FrameworkElement opened = name switch { "Notes" => NotifPanel, "Power" => PowerPanel, "Audio" => AudioPanel, "Network" => NetworkPanel, "Stats" => StatsPanel, "Media" => MediaPanel, _ => DownloadsPanel };
         Motion.Enter(opened, 14, 180);   // the dim and the panel fade in together: no black flash first
         Motion.Fade(TopDim, 180);
         Motion.Fade(OverlayDim, 180);
@@ -115,6 +116,7 @@ public partial class MainWindow
         if (name == "Notes") BuildNotes();
         else if (name == "Downloads") { _dlSignature = ""; UpdateDownloadsUi(); }
         else if (name == "Stats") BuildStats();
+        else if (name == "Media") BuildMedia();
         else if (name == "Power") _ = FillQuickAsync();
         else if (name == "Audio") RefreshAudio();
         else if (name == "Network") _ = RefreshNetworkAsync();
@@ -122,7 +124,8 @@ public partial class MainWindow
         {
             if (name == "Power") PowerFirst.Focus();
             else if (name == "Downloads") FocusDownloads();
-            else if (name == "Stats") StatsClose.Focus();
+            else if (name == "Stats") StatsPanel.Focus();
+            else if (name == "Media") { if (_media is not null) _media.FocusFirst(); MediaPanel.Focus(); if (_media is not null) _media.FocusFirst(); }
             else if (name == "Audio") VolumeRow.Focus();
             else if (name == "Network") FocusNetwork();
             else FocusNotes();
@@ -134,6 +137,7 @@ public partial class MainWindow
         if (_panel is null) return;
         var was = _panel;
         _panel = null;
+        if (was == "Media") DisposeMedia();
         Overlay.Visibility = TopDim.Visibility = Visibility.Collapsed;
         UpdatePageEnabled();
         if (!restoreFocus) return;
@@ -142,7 +146,6 @@ public partial class MainWindow
         else (was == "Notes" ? (UIElement)BellButton : ProfileButton).Focus();
     }
 
-    private void OnStatsCloseClick(object sender, RoutedEventArgs e) => ClosePanel();
 
     private void OnStatsKey(object sender, KeyEventArgs e)
     {
@@ -268,7 +271,7 @@ public partial class MainWindow
             return;
         }
         ClosePanel(false);
-        if (action is "Audio" or "Network" or "Downloads" or "Stats") { TogglePanel(action); return; }
+        if (action is "Audio" or "Network" or "Downloads" or "Stats" or "Media") { TogglePanel(action); return; }
         if (action == "Settings") { OpenSettings(); return; }
         if (action == "Refresh") { _ = RefreshAsync(); Say("Atualizando a biblioteca…"); FocusContent(); return; }
         try

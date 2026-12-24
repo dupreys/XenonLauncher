@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using XenonLauncher.Core.Settings;
 
@@ -75,6 +75,7 @@ public partial class App : Application
         AccentTheme.Apply(Settings.AccentColor);
         Sfx.Warm(); // ready before the first achievement
         AppUpdater.CleanOldInstallers();
+        ArtSlimmer.RunSoon(LibraryService.ArtCacheDir, 45000); // the pictures folder is made lighter in the background, a while after the start
 
         // The window of the chosen mode (Settings > Sistema > Iniciar no modo); the Xbox full-screen experience always uses the full-screen mode.
         var window = ModeSwitch.Create(Settings.StartMode);

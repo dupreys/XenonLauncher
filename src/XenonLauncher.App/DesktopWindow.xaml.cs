@@ -126,13 +126,14 @@ public partial class DesktopWindow : Window
         ("Epic", "", "Epic Games"),
         ("GOG", "", "GOG"),
         ("Manual", "", "Adicionados por mim"),
-        ("Emulator", "\uE7FC", "Emulados"),
+        ("Emulator", "\uE7FC", "Emuladores"),
         ("-", "", "Steam online"),
         ("Store", "", "Loja"),
         ("Friends", "", "Amigos"),
         ("Achievements", "🏆", "Conquistas"),
         ("Downloads", "\uE896", "Downloads"),
         ("Stats", "\uE9D2", "Estatísticas"),
+        ("Media", "\uE722", "Mídias"),
     };
 
     private readonly Dictionary<string, TextBlock> _navCounts = new();
@@ -210,6 +211,7 @@ public partial class DesktopWindow : Window
     {
         if (_building || NavList.SelectedItem is not ListBoxItem { Tag: string key }) return;
         _nav = key;
+        ImageLoader.ReclaimSoon(true);
         _emuFolder = null;
         AddGameButton.Visibility = key == "Manual" ? Visibility.Visible : _layout == "Steam" ? Visibility.Hidden : Visibility.Collapsed; // Steam style keeps the space, so the top menu does not jump
         if (IsPage(key)) { ShowPage(); return; }
@@ -299,7 +301,7 @@ public partial class DesktopWindow : Window
                 .Select(g => MainWindow.EmulatorFolderCard(g.Key, g.First().Game, g.Count())).ToList(),
             "Emulator" when _emuFolder is not null && SearchBox.Text.Trim().Length == 0 => AllCards.Where(c => c.Game.Source == "Emulator" && c.Game.Platform == _emuFolder),
             "Steam" or "Epic" or "GOG" or "Manual" or "Emulator" => AllCards.Where(c => c.Game.Source == _nav),
-            _ => AllCards,
+            _ => AllCards.Where(c => c.Game.Source != "Emulator"), // the emulated games have their own list (and show up in Favorites)
         };
         var query = SearchBox.Text.Trim();
         return query.Length == 0 ? cards : cards.Where(c => Matches(c.Name, query));
@@ -346,7 +348,7 @@ public partial class DesktopWindow : Window
     private void UpdateCounts()
     {
         void Set(string key, int count) { if (_navCounts.TryGetValue(key, out var box)) box.Text = count.ToString(CultureInfo.CurrentCulture); }
-        Set("All", AllCards.Count());
+        Set("All", AllCards.Count(c => c.Game.Source != "Emulator"));
         Set("Installed", _installed.Values.Count(IsStoreGame));
         Set("Favorites", AllCards.Count(c => c.IsFavorite));
         Set("Recent", _installed.Values.Count(c => c.LastPlayed is { } p && p.Year > 2000));

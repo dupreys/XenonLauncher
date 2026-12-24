@@ -1,9 +1,9 @@
 ﻿; Instalador do XenonLauncher (Inno Setup 6). Compilado pelo GitHub Actions (.github/workflows/release.yml):
-;   iscc /DAppVersion=1.0.9 installer\XenonLauncher.iss
+;   iscc /DAppVersion=1.0.10 installer\XenonLauncher.iss
 ; Espera o programa já publicado em ..\out\app (dotnet publish autônomo, arquivo único).
 
 #ifndef AppVersion
-  #define AppVersion "1.0.9"
+  #define AppVersion "1.0.10"
 #endif
 
 [Setup]
@@ -121,7 +121,7 @@ var
 begin
   Card := TPanel.Create(WizardForm);
   Card.Parent := WizardForm.WelcomePage;
-  Card.SetBounds(X, Y, W, ScaleY(46));
+  Card.SetBounds(X, Y, W, ScaleY(42));
   Card.BevelOuter := bvNone;
   Card.ParentBackground := False;
   Card.Color := $271F1B;
@@ -131,23 +131,22 @@ begin
   T.Caption := Title;
   T.Font.Style := [fsBold];
   T.Font.Color := clWhite;
-  T.SetBounds(ScaleX(14), ScaleY(6), W - ScaleX(28), ScaleY(16));
+  T.SetBounds(ScaleX(14), ScaleY(5), W - ScaleX(28), ScaleY(16));
 
   B := TNewStaticText.Create(WizardForm);
   B.Parent := Card;
   B.Caption := Body;
   B.Font.Color := $B9AFA6;
-  B.SetBounds(ScaleX(14), ScaleY(25), W - ScaleX(28), ScaleY(16));
+  B.SetBounds(ScaleX(14), ScaleY(22), W - ScaleX(28), ScaleY(16));
 end;
 
 procedure InitializeWizard;
 var
   Y, Step: Integer;
 begin
-  Step := ScaleY(52);
-  Y := WizardForm.WelcomePage.Height - 3 * Step;
-  if Y < WizardForm.WelcomeLabel2.Top + WizardForm.WelcomeLabel2.Height + ScaleY(8) then
-    Y := WizardForm.WelcomeLabel2.Top + WizardForm.WelcomeLabel2.Height + ScaleY(8);
+  // logo abaixo do texto (e não a partir do fim da página, que cortava os cartões)
+  Step := ScaleY(48);
+  Y := WizardForm.WelcomeLabel2.Top + WizardForm.WelcomeLabel2.Height + ScaleY(12);
   AddCard(WizardForm.WelcomeLabel2.Left, Y, WizardForm.WelcomeLabel2.Width, CustomMessage('Card1Title'), CustomMessage('Card1Body'));
   AddCard(WizardForm.WelcomeLabel2.Left, Y + Step, WizardForm.WelcomeLabel2.Width, CustomMessage('Card2Title'), CustomMessage('Card2Body'));
   AddCard(WizardForm.WelcomeLabel2.Left, Y + 2 * Step, WizardForm.WelcomeLabel2.Width, CustomMessage('Card3Title'), CustomMessage('Card3Body'));

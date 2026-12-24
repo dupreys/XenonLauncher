@@ -232,7 +232,7 @@ public partial class MainWindow
         const double room = 64;
         RecentStack.Margin = new Thickness(6 - room, tileTop - grow - 12, 0, 0);
         RecentScroll.Height = tileH + 2 * grow + 24;
-        RecentRow.Margin = new Thickness(_recentRowMargin.Left + room, grow + 12, _recentRowMargin.Right, 0);
+        RecentRow.Margin = new Thickness(_recentRowMargin.Left + room + 40, grow + 12, _recentRowMargin.Right + 90, 0); // room at both ends: the first and the last cover grow without touching the edges of the screen
         if (_shelfLabel is not null) _shelfLabel.Margin = new Thickness(84, Math.Round(height * 0.465), 0, 0);
         if (_shelfInfo is not null) _shelfInfo.Margin = new Thickness(84, Math.Round(height * 0.115), 0, 0);
         if (_shelfFacts?.Parent is FrameworkElement card) card.Margin = new Thickness(0, Math.Round(height * 0.115), 84, 0);
@@ -415,7 +415,7 @@ public partial class MainWindow
             detail.Children.Add(Tx($"{(int)Math.Round(fraction * 100)}% " + XenonLauncher.Core.AppTexts.T("concluído"), 19, "#B4BDCC", null, false));
             return detail;
         }
-        var note = Tx(card is null ? "" : card.Game.Source is "Steam" or "Epic" ? "Conquistas ainda não lidas para este jogo." : "Este jogo não tem conquistas no launcher.", 20, "#8D98AA");
+        var note = Tx(card is null ? "" : card.Game.Source is "Steam" or "Epic" || RaOn(card.Game) ? "Conquistas ainda não lidas para este jogo." : "Este jogo não tem conquistas no launcher.", 20, "#8D98AA");
         note.TextWrapping = TextWrapping.Wrap; note.VerticalAlignment = VerticalAlignment.Center;
         return note;
     }

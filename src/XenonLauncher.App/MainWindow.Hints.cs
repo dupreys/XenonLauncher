@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 
@@ -20,6 +20,17 @@ public partial class MainWindow
             AddHint("X", "Apagar");
             AddHint("Y", "Espaço");
             AddHint("RT", "Maiúscula");
+            return;
+        }
+        if (_panel == "Media")
+        {
+            switch (_media?.Mode)
+            {
+                case "ask": AddHint("A", "Excluir"); AddHint("B", "Cancelar"); break;
+                case "video": AddHint("A", "Pausar"); AddHint("LB", "", "RB", "Trocar"); AddHint("X", "Excluir"); AddHint("B", "Voltar"); break;
+                case "view": AddHint("LB", "", "RB", "Trocar"); AddHint("X", "Excluir"); AddHint("B", "Voltar"); break;
+                default: AddHint("A", "Abrir"); AddHint("X", "Excluir"); AddHint("B", "Voltar"); break;
+            }
             return;
         }
         if (_detail is not null)
